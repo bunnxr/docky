@@ -561,7 +561,7 @@ The Hosts page ends with a line "Agents, coming soon": a small helper on another
 - Top links: New, Disk, Hosts, Settings. Start, stop, restart and delete are on each stack and container in the list (buttons on the row, and its menu). Where "Pull and recreate" (`deploy`) goes is an open question in PROGRESS.md.
 - Home lists the containers of every machine in one list sorted by name, without headings or marks for the machine. The app's own page says "on nas", and so does the question before deleting. One picker above the list ("All machines", or one machine) narrows it; the choice is kept in the browser. No search box and no All/Running/Stopped/Problems filter. A machine that does not answer is named at the end of the list with its error.
 - "Pull and recreate" needs a compose file, so it is for stacks on this machine only. Disk shows one machine at a time, with the same picker.
-- The header shows the name "Docky" as text, without a logo. The skull is only the favicon.
+- **Layout: everything starts at the left edge**, nothing is centred except dialogs. The header is the name "Docky" very large (60 to 108 px, following the window), the menu stacked under it in small capitals, then the page; it scrolls away with the page. A container's page keeps name and menu on one small line, because logs, shell and files need the height. Login has the same large name. No logo; the skull is only the favicon.
 - Look: `#242424`, Space Grotesk and Roboto Mono (self-hosted, latin only, preloaded), white accent, skull favicon from the portfolio. The approved mock-up decides the details.
 - Lazy chunks: editor (CodeMirror, yaml, validator), terminal (xterm). Load them on hover or focus of the tab, so opening feels instant.
 - Logs draw only the visible lines. Levels follow the rules in section 7; a line without one has no colour. Colour is never the only sign.
@@ -577,7 +577,7 @@ The Hosts page ends with a line "Agents, coming soon": a small helper on another
 - Settings ends with "Made by @bunnxr", which opens https://bunnxr.com in a new tab (`noopener`).
 - An app's page shows the full image name with its tag beside the status, for the service that is open.
 - Smooth changes, all in the browser and only on opacity or transform:
-  - The top bar never redraws. Pages cross-fade in 140 ms (View Transitions), and clicks work during it. Browsers without it switch at once.
+  - The header never redraws, it only changes between large and one line. Pages cross-fade in 140 ms (View Transitions), and clicks work during it. Browsers without it switch at once.
   - Another tab or service of the open stack keeps the page and swaps only the pane.
   - A changed container updates its own row in place (keyed lists). Rows that move slide, new rows fade in, menus and dialogs fade out.
   - New log lines slide the list up. When lines come faster than about 5 a second, add them once per frame without the slide.
@@ -585,7 +585,7 @@ The Hosts page ends with a line "Agents, coming soon": a small helper on another
   - A page that was open before shows its last data at once and updates behind it (Disk included). A spinner is only for the very first time.
 - Every destructive action asks first and names what goes.
 - Works on a phone, by keyboard, and with `prefers-reduced-motion`.
-- **Phone** (up to 720 px wide): one-line top bar; a container's actions are icons beside its name; everything you tap is about 40 px high, small links get an invisible larger area. The shell has a key bar: Esc, Tab, Ctrl (holds for the next key) and arrows. When the on-screen keyboard opens, the page shrinks to the space above it (`visualViewport`, needed for iPhones) and the parts above the tabs hide. Text boxes, the editor included, are 16 px on iPhones, or Safari zooms in. No sideways scroll at 320 px. On its side, the page scrolls so logs and shell stay usable.
+- **Phone** (up to 720 px wide): the same large name with the stacked menu, one line on a container's page; a container's actions are icons beside its name; everything you tap is about 40 px high, small links get an invisible larger area. The shell has a key bar: Esc, Tab, Ctrl (holds for the next key) and arrows. When the on-screen keyboard opens, the page shrinks to the space above it (`visualViewport`, needed for iPhones) and the parts above the tabs hide. Text boxes, the editor included, are 16 px on iPhones, or Safari zooms in. No sideways scroll at 320 px. On its side, the page scrolls so logs and shell stay usable.
 - Development: `vite` proxies `/api` (with `ws: true`) to `localhost:5005`. Keep the `Host` header unchanged (`changeOrigin: false`), or the origin check fails.
 
 ## 17. Performance targets

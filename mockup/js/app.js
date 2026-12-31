@@ -118,6 +118,8 @@ function rowMenu(btn, st, v) {
 
 // ---------------------------------------------------------------- top bar
 function header(route) {
+  // tall: big name with the menu under it. A container's page needs the height for logs, shell and files, so there it is one line
+  document.documentElement.dataset.mast = route === 's' ? 'line' : 'tall';
   if (!top.hidden) { for (const a of $$('.nav', top)) a.dataset.to === `#/${route}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); return; }
   top.hidden = false;
   const link = (r, t) => `<a class="nav" tabindex="0" role="link" data-to="#/${r}" ${route === r ? 'aria-current="page"' : ''}>${t}</a>`;

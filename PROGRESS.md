@@ -61,6 +61,7 @@
 - Hosts page shows cores, RAM and disk size.
 - ASCII lettering for "@bunnxr" tried and removed; plain text again.
 - Calmer figures in the list.
+- New layout: left-aligned, very large name, stacked menu.
 - Smoother: pages cross-fade, rows and tabs update in place, logs slide, scroll position kept. Rules in ARCHITECTURE.md section 16.
 
 ### 2026-12-31: explaining errors, planned
