@@ -57,7 +57,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31 (user): No address preview on hover.** Browsers show it for every real link and a page cannot turn it off, so links have no `href`.
 - **2026-12-31 (user): Home can list containers instead of stacks**, switched in Settings. Stacks stays the default.
 - **2026-12-31 (user): Docky explains errors in plain words**: failed starts, crashes, port clashes before starting, and levels in logs with crash details kept together. Fixed rules, no AI: instant, and nothing leaves the server. What no rule knows is shown as Docker wrote it, never guessed.
-- **2026-12-31 (user): "Made by @bunnxr" at the end of Settings**, linking to bunnxr.com, a bit larger, camouflaged in grey, in the portfolio's ASCII lettering. The one personal detail that belongs in the repo.
+- **2026-12-31 (user): "Made by @bunnxr" at the end of Settings**, linking to bunnxr.com, as plain text. The portfolio's ASCII lettering was tried in several versions and removed. The one personal detail that belongs in the repo.
 - **2026-12-31 (user): The image name shows on a container's page.**
 - **2026-12-31 (user): Good on a phone.** Same pages and features as on a computer, only arranged for touch. No separate mobile version.
 - **2026-12-31 (user): Smooth and seamless, without losing speed.** Short movements on opacity and transform only, nothing waits for an animation, and nothing is redrawn that did not change.

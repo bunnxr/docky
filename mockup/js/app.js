@@ -1,5 +1,4 @@
 import { $, $$, esc, wait, icon, spin, mb, rate, pct, plain, toast, ask, pop, closePop, menu, patch, patchList, swap, calm } from './ui.js';
-import { lettering } from './by.js';
 import { hosts, DIR, unusedImages, disk, filesOf } from './data.js';
 import { createEditor, kindOf } from './editor.js';
 import { convert } from './convert.js';
@@ -863,8 +862,7 @@ function settings() {
     <div class="set" data-pw><div><h2>Password</h2><p>Signed in as ${esc(S.user)}.</p></div><span class="rowbtns"><button class="btn sm" data-chg>Change password</button><button class="btn sm" data-out>Log out</button></span></div>
     <div class="set"><div><h2>Docker folder</h2><p>Set with <code>DOCKY_DIR</code> in Docky's own compose file, so it cannot be changed here.</p></div><code class="ro">${DIR}</code></div>
     <div class="set"><div><h2>Version</h2><p>Docky 0.1.0, Docker 29.10.2, Compose 5.8.1</p></div></div>
-    <p class="by">Made by <a tabindex="0" role="link" data-to="https://bunnxr.com" aria-label="@bunnxr"><span aria-hidden="true"></span></a></p></div>`;
-  lettering($('.by span'));
+    <p class="by">Made by <a tabindex="0" role="link" data-to="https://bunnxr.com">@bunnxr</a></p></div>`;
   const view = () => {
     $$('[data-view]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === S.view));
     $('[data-vt]').textContent = S.view === 'stacks' ? 'Containers are grouped under their stack.' : 'Every container has its own row, without stacks.';
