@@ -1,0 +1,36 @@
+# PROGRESS.md
+
+## Current state
+
+- Planning is done and written down. **There is no app code yet.**
+- The UI mock-up is being made in `mockup/` and waits for the user's approval.
+- **The image in the README does not exist.** `ghcr.io/OWNER/docky` can be pulled only after the first release, and after the GHCR package has been set to public by hand.
+
+## To fill in
+
+- `OWNER`: the GitHub user name, in README.md (image name and clone address).
+- A licence, if the user wants one. A public repo without one gives nobody the right to reuse it.
+
+## Questions for the user
+
+- `build:` services: Docky cannot build images, because Compose needs buildx for it (about 25 MB more to download, 75 MB on disk). Leave it out (current choice) or add it?
+- Start menu: plain start by default, with "Pull and recreate" as the second choice. Right way round?
+
+## Next
+
+1. User approves the mock-up.
+2. Phase 1 (skeleton, login, list): ARCHITECTURE.md section 19. Go has to be installed first, or used through the `golang` image.
+3. Phases 2 to 8, each checked by the tester.
+
+## Not verified yet
+
+- RAM, CPU, paint times and the Go binary's size in the targets are estimates. Correct them after phases 1 and 2.
+- Free disk space through `statfs` from inside a container.
+- What Compose does with a `build:` service when buildx is missing.
+- Anything on Docker versions other than 29.10.2.
+
+## Log
+
+### 2026-12-31: project documents
+- Wrote CLAUDE.md, AGENTS.md, INDEX.md, PROGRESS.md, DECISIONS.md, ARCHITECTURE.md and README.md.
+- Checked against Docker 29.10.2 and Compose 5.8.1: API fields, compose file order, project names, validation cases, JSON progress. Tested the schema validator and measured the editor and terminal sizes. No containers were started.

@@ -1,0 +1,48 @@
+# DECISIONS.md
+
+Why things are the way they are. Newest first within each group. **(user)** means the user asked for it or decided it; the rest are planning choices and can be changed with a good reason.
+
+## Product
+
+- **2026-12-31 (user): Fast, smooth and minimal above all.** Loading must feel instant.
+- **2026-12-31 (user): Runs with docker compose alone.** The README has a compose file to copy and run.
+- **2026-12-31 (user): Public GitHub repo.** The plan the user approved adds a ready-made image, published to GHCR.
+- **2026-12-31 (user): Login is required from the start** and can be turned off later in Settings.
+- **2026-12-31 (user): Metrics are only CPU, RAM, image size, live upload and download, and ports.**
+- **2026-12-31 (user): Other hosts get logs, shell, metrics and images**, with the container list and actions. No compose editing there for now.
+- **2026-12-31 (user): Folder layout is `/docker/[service]/compose.yml` plus data files.** Inactive stacks are listed too.
+- **2026-12-31 (user): No backup, restore or lease clean-up.**
+- **2026-12-31 (user): Look comes from the portfolio** (background, favicon), logs in the style of Dozzle.
+- **2026-12-31 (user): dockbox is the reference.** Deploy follows it: choose, order, pull, force-recreate, skip failures, report at the end, show the real command.
+- **2026-12-31: Start is `up -d`; "Pull and recreate" is the dockbox deploy.** A plain start should take a second and not replace running containers. Both are in the Start menu.
+- **2026-12-31: Clean-up never touches volumes** and deletes only listed items, not `prune`. Volumes hold data, and `prune` could take something that was not on the list.
+- **2026-12-31: Docky refuses to stop, restart, deploy or delete itself.** It would die halfway through. It shows the command instead.
+
+## Technology
+
+- **2026-12-31: Go backend on the Docker API.** One small program with little memory use, and the official client is written in Go.
+- **2026-12-31: Official Compose binary for stack actions.** The same behaviour as the command line. Called directly, so the docker CLI (38 MB) is not needed.
+- **2026-12-31: No buildx in the image.** Compose 5 needs it only for `build:`, and it is bigger than everything else together. Open question for the user in PROGRESS.md.
+- **2026-12-31: Svelte and Vite, CodeMirror 6, xterm.js.** Small output; the editor and terminal load only when opened.
+- **2026-12-31: Plain JavaScript, no TypeScript.** Like the user's portfolio, and one build tool less. Shapes are written down in ARCHITECTURE.md.
+- **2026-12-31: State in memory and inside the first page.** No loading screen and no waiting for Docker.
+- **2026-12-31: WebSocket for everything live, no SSE.** Browsers allow 6 HTTP/1.1 connections per site across all tabs; a few tabs with logs would block the app.
+- **2026-12-31: Stats only while someone watches, disk usage only on request.** Docker is slow at disk usage, and idle must cost nothing.
+- **2026-12-31: One JSON file for app data.** A login, a few hosts and settings do not need a database.
+- **2026-12-31: Port 5005, folder `/docker` by default, same path inside and outside.** With another path, relative volumes would point to the wrong place.
+
+## Compose and files
+
+- **2026-12-31: Follow Compose's file order** (`compose.yaml` first), not dockbox's (`compose.yml` first). Compose decides what runs, so the editor must open the same file. It matters only when a folder has both.
+- **2026-12-31: Containers are matched by project name**, as Compose does. The folder path is only a warning, since other tools may see it under another path.
+- **2026-12-31 (user): An editor for compose files only**, with colours. In the approved plan an invalid file cannot be saved.
+- **2026-12-31: A missing `.env` or required variable is a warning.** Otherwise a compose file could not be saved before its `.env` exists.
+- **2026-12-31: Schema validator compiled at build time**, with our own autocomplete. Works under a strict content policy; the ready-made CodeMirror package has had no release since April 2025.
+- **2026-12-31: Saving replaces the file (temporary file, then rename).** Never a half-written file. The price: a container that mounts that single file sees the change only after a restart, and the UI says so.
+- **2026-12-31: The converter is in the backend**, so its output is checked by Compose. An unknown flag stops it, because guessing could give a wrong result.
+
+## Safety
+
+- **2026-12-31: Login kept simple but complete** (argon2id, session cookie, rate limit, origin checks), because access to Docky is root on the host.
+- **2026-12-31: With login off, the `Host` header is checked.** Without it any website the user visits could reach Docky through DNS rebinding.
+- **2026-12-31: First visitor creates the account.** Simple; the README says to do it straight away. A setup code in the container log would be safer but is one step more.
