@@ -16,7 +16,6 @@ const paths = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
-  pause: '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   file: '<path d="M13.5 3.5h-7v17h11V8zM13.5 3.5V8h4"/>',
   folder: '<path d="M3.5 6.5h6l2 2.5h9v10h-17z"/>',

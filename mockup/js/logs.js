@@ -2,7 +2,7 @@ import { $, $$, esc, icon, calm } from './ui.js';
 import { logSource } from './data.js';
 import { jsonHtml } from './editor.js';
 
-const MAX = 600;
+const MAX = 600, MAX_PAUSED = 4000;
 const clock = (d) => d.toTimeString().slice(0, 8);
 
 // key=value on one line, the whole object when opened
@@ -19,12 +19,11 @@ export function mountLogs(host, stack, svc) {
       <label class="find">${icon('search')}<input type="search" placeholder="Search logs" aria-label="Search logs" data-search></label>
       <div class="seg" role="group" aria-label="Level">${[['', 'All'], ['error', 'Errors'], ['warn', 'Warnings'], ['info', 'Info'], ['debug', 'Debug']].map(([v, t]) => `<button data-lv="${v}" aria-pressed="${!v}">${v ? `<i class="lv ${v}"></i>` : ''}${t}</button>`).join('')}</div>
       <span class="count" data-count></span>
-      <button class="btn sm" data-pause ${running ? '' : 'disabled'}>${icon('pause')}<span>Pause</span></button>
     </div>
-    <div class="logwrap"><div class="logs" tabindex="0" role="log" aria-live="off" aria-label="Logs of ${esc(svc.name)}"><div class="lines"></div></div><button class="btn primary sm jump" hidden></button></div>`;
-  const box = $('.logs', host), lines = $('.lines', host), jump = $('.jump', host), count = $('[data-count]', host), pauseBtn = $('[data-pause]', host);
+    <div class="logwrap"><div class="logs" tabindex="0" role="log" aria-live="off" aria-label="Logs of ${esc(svc.name)}"><div class="lines"></div></div><button class="jump" aria-label="${running ? 'Back to live' : 'To the last line'}" title="${running ? 'Back to live' : 'To the last line'}" inert>${icon('arrd')}</button></div>`;
+  const box = $('.logs', host), lines = $('.lines', host), jump = $('.jump', host), count = $('[data-count]', host);
   const next = logSource(stack, svc);
-  let q = '', level = '', paused = false, follow = true, held = [], unseen = 0, timer = 0;
+  let q = '', level = '', live = true, timer = 0, hint = 0;
 
   const show = (el) => {
     const ok = (!level || el.dataset.l === level) && (!q || el._text.includes(q));
@@ -66,51 +65,108 @@ export function mountLogs(host, stack, svc) {
       const open = e.currentTarget.getAttribute('aria-expanded') === 'false';
       e.currentTarget.setAttribute('aria-expanded', open);
       $('pre', el)?.remove();
-      if (open) { const p = document.createElement('pre'); p.innerHTML = jsonHtml(JSON.stringify(j, null, 2)); el.append(p); if (el === lines.lastElementChild) stick(); }
+      if (open) { const p = document.createElement('pre'); p.innerHTML = jsonHtml(JSON.stringify(j, null, 2)); el.append(p); if (el === lines.lastElementChild && live) chase(); }
     };
     return el;
   };
-  const stick = () => { if (follow) box.scrollTop = box.scrollHeight; };
-  // the lines slide up to make room, instead of jumping
-  const glide = () => {
-    const h = lines.lastElementChild.offsetHeight;
-    if (h && !calm.matches) lines.animate([{ transform: `translateY(${h}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+
+  // ---- live or paused. There is no button: scrolling up pauses, coming back to the end goes on ----
+  // Live: one motion eases the view to the end, for new lines and for the way back alike. Paused: nothing moves.
+  let pos = 0, speed = 0, last = 0, end = 0, raf = 0, before = 0, finger = false;
+  const measure = () => (end = Math.max(0, box.scrollHeight - box.clientHeight));
+  const put = (y) => { pos = y; box.scrollTop = y; last = Math.min(box.scrollTop, end); };
+  const halt = () => { cancelAnimationFrame(raf); raf = speed = 0; };
+  const snap = () => { halt(); measure(); put(end); };
+  const step = (now) => {
+    raf = 0;
+    if (!live || finger) return;
+    if (box.scrollTop < last - 2) return pause(); // the user moved it, by any means
+    // a spring without bounce: starts gently, and a new line on the way only adds to the same motion
+    const t = Math.min(now - before, 40) / 1000, d = end - pos, k = 15, c = k * d - speed, e = Math.exp(-k * t);
+    if (d < 0.4 && speed < 12) { speed = 0; return put(end); }
+    speed = (speed + k * c * t) * e;
+    put(Math.min(end, end - (d + c * t) * e));
+    before = now;
+    raf = requestAnimationFrame(step);
   };
-  const label = () => {
-    const k = paused ? held.length : unseen;
-    jump.hidden = follow && !paused;
-    jump.innerHTML = `${icon('arrd')}<span>${k ? `${k} new line${k > 1 ? 's' : ''}` : 'Go to the end'}</span>`;
+  const chase = () => {
+    if (!live || finger) return;
+    measure();
+    if (calm.matches || document.hidden) return snap();
+    if (raf) return;
+    pos = Math.min(box.scrollTop, end);
+    if (end - pos < 0.6) return;
+    if (end - pos > box.clientHeight) put(end - box.clientHeight); // from far away only the last screen glides by
+    before = performance.now() - 16;
+    raf = requestAnimationFrame(step);
+  };
+  // The arrow is there only while you scroll towards the end, and for a moment after
+  const arrow = (on) => {
+    clearTimeout(hint);
+    if (on) hint = setTimeout(() => (jump.matches(':hover') ? arrow(true) : arrow(false)), 1400);
+    if (jump.inert !== on) return;
+    jump.toggleAttribute('data-on', on); jump.inert = !on;
+  };
+  const pause = () => { if (!live) return; halt(); live = false; last = box.scrollTop; };
+  const goLive = () => { live = true; arrow(false); trim(); chase(); };
+  // Old lines go from the top; the view is moved by the same amount, so nothing jumps
+  const trim = () => {
+    const n = lines.children.length - (live ? MAX : MAX_PAUSED);
+    if (n <= 0) return;
+    const h = lines.children[n].offsetTop - lines.children[0].offsetTop;
+    const y = box.scrollTop;
+    for (let i = 0; i < n; i++) lines.firstChild.remove();
+    measure(); put(Math.max(0, y - h));
   };
   const tally = () => { count.textContent = q || level ? `${$$('.log:not([hidden])', box).length} lines` : ''; };
   const add = (e) => {
     const el = row(e);
     if (!show(el)) { lines.append(el); return; }
-    if (follow) el.classList.add('new'); else unseen++;
+    if (live) el.classList.add('new');
     lines.append(el);
-    while (lines.children.length > MAX) lines.firstChild.remove();
   };
 
   let t = Date.now() - 1000 * 60 * 4;
   const back = [];
   for (let i = 0; i < 90; i++) { t += Math.random() * 5000; back.push({ ...next(), t: new Date(Math.min(t, Date.now())) }); }
   const f = document.createDocumentFragment(); back.forEach((e) => f.append(row(e))); lines.append(f);
-  box.scrollTop = box.scrollHeight;
 
-  const setPaused = (v) => {
-    paused = v;
-    pauseBtn.innerHTML = v ? `${icon('play')}<span>Resume</span>` : `${icon('pause')}<span>Pause</span>`;
-    if (!v) { held.forEach(add); held = []; follow = true; unseen = 0; stick(); tally(); }
-    label();
-  };
-  pauseBtn.onclick = () => setPaused(!paused);
-  jump.onclick = () => { follow = true; unseen = 0; if (paused) setPaused(false); stick(); label(); box.focus(); };
+  jump.onclick = () => { goLive(); box.focus({ preventScroll: true }); };
   box.addEventListener('scroll', () => {
-    const end = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
-    if (end === follow) return;
-    follow = end; if (end) unseen = 0;
-    label();
+    if (raf && Math.abs(box.scrollTop - pos) < 2) return; // our own motion
+    measure();
+    const y = Math.min(box.scrollTop, end); // iPhones bounce past the end
+    if (live) { if (y < last - 1 && end - y > 2) pause(); } else if (y > last && end - y < 24) goLive();
+    else if (y > last + 1) arrow(true); else if (y < last - 1) arrow(false);
+    last = y;
   }, { passive: true });
-  const refilter = () => { for (const el of lines.children) show(el); tally(); stick(); };
+  // Pause before the first pixel moves, so a new line cannot pull the other way
+  const canUp = () => box.scrollTop > 0;
+  box.addEventListener('wheel', (e) => { if (e.deltaY < 0 && !e.ctrlKey && canUp()) pause(); else if (e.deltaY > 0 && !live && measure() - box.scrollTop < 24) goLive(); }, { passive: true });
+  box.addEventListener('keydown', (e) => { if (e.target === box && (/^(ArrowUp|PageUp|Home)$/.test(e.key) || (e.key === ' ' && e.shiftKey)) && canUp()) pause(); });
+  // A finger on the lines holds them still; without a swipe they go on when it lifts
+  box.addEventListener('touchstart', () => { finger = true; halt(); last = Math.min(box.scrollTop, measure()); }, { passive: true });
+  const lift = (e) => { if (e.touches.length) return; finger = false; chase(); };
+  box.addEventListener('touchend', lift, { passive: true }); box.addEventListener('touchcancel', lift, { passive: true });
+  // selecting text to copy it
+  const selecting = () => { const g = getSelection(); if (live && !g.isCollapsed && box.contains(g.anchorNode)) pause(); };
+  document.addEventListener('selectionchange', selecting);
+  // fonts, the phone keyboard, a turned phone
+  let size = '';
+  const ro = new ResizeObserver(() => { const now = `${box.clientHeight} ${box.clientWidth}`; if (live && !finger) { if (now !== size || performance.now() < born + 800) snap(); else chase(); } size = now; });
+  const born = performance.now();
+  snap(); ro.observe(box); ro.observe(lines);
+  const refilter = () => {
+    // paused: the line at the top of the view stays there, or the next one that is still shown
+    const all = [...lines.children], y = box.scrollTop, i = live ? -1 : all.findIndex((el) => !el.hidden && el.offsetTop + el.offsetHeight > y), off = i < 0 ? 0 : all[i].offsetTop - y;
+    for (const el of all) show(el);
+    tally();
+    if (live) return snap();
+    measure();
+    const at = all.slice(Math.max(0, i)).find((el) => !el.hidden);
+    if (!at || end < 24) return goLive();
+    put(Math.min(end, Math.max(0, at.offsetTop - off)));
+  };
   $('[data-search]', host).oninput = (e) => { q = e.target.value.trim().toLowerCase(); refilter(); };
   $$('[data-lv]', host).forEach((b) => (b.onclick = () => {
     level = b.dataset.lv;
@@ -120,11 +176,12 @@ export function mountLogs(host, stack, svc) {
 
   const tick = () => {
     const e = { ...next(), t: new Date() };
-    if (paused) held.push(e); else { add(e); stick(); if (follow) glide(); if (q || level) tally(); }
-    if (!follow || paused) label();
+    add(e); trim();
+    if (live) chase();
+    if (q || level) tally();
     timer = setTimeout(tick, 350 + Math.random() * 1500);
   };
   if (running) timer = setTimeout(tick, 700);
-  return () => clearTimeout(timer);
+  return () => { clearTimeout(timer); clearTimeout(hint); halt(); ro.disconnect(); document.removeEventListener('selectionchange', selecting); };
 }
 const $text = (h) => h.replace(/<[^>]+>/g, '');

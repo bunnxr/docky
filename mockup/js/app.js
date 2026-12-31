@@ -258,7 +258,7 @@ function home() {
     const r = e.target.closest('.row:not(.th)');
     if (r && !e.target.closest('a,button') && !getSelection().toString()) $('.name', r).click();
   };
-  // A row's menu: press the right button (or the menu key) on a PC, hold on a phone. iPhones send no contextmenu event, so the hold is timed here.
+  // A row's menu: hold the right button (or the menu key) on a PC, hold on a phone. iPhones send no contextmenu event, so the hold is timed here.
   const openMenu = (row, x, y, touch, key) => {
     const n = $('.name', row), b = row.getBoundingClientRect();
     if (key || y < b.top || y > b.bottom || !x) { const q = n.getBoundingClientRect(); x = q.left + 40; y = q.top; }
@@ -268,42 +268,38 @@ function home() {
   let hold = 0, held = false, from, press, slide;
   const drop = () => { clearTimeout(hold); press?.classList.remove('press'); press = null; };
   const holdAt = (row, x, y) => { drop(); held = true; slide = openMenu(row, x, y, true); };
-  // Windows sends contextmenu when the right button is let go, wherever the mouse is then
-  let right = false;
-  const noNative = (e) => { e.preventDefault(); e.stopPropagation(); };
-  const rightDone = () => { right = false; removeEventListener('contextmenu', noNative, true); };
+  const isRight = (e) => e.pointerType === 'mouse' && (e.button === 2 || (e.button === 0 && e.ctrlKey && /Mac/.test(navigator.platform)));
+  // A right click does nothing, only holding does. Here: the menu key, and Android's own hold.
   table.oncontextmenu = (e) => {
     const row = rowAt(e);
     if (!row) return;
     e.preventDefault();
     if (held) return;
-    if (e.pointerType === 'touch') holdAt(row, e.clientX, e.clientY); else openMenu(row, e.clientX, e.clientY, false, !e.pointerType && e.button !== 2 && !e.ctrlKey);
+    if (e.pointerType === 'touch') holdAt(row, e.clientX, e.clientY);
+    else if (!e.pointerType && e.button !== 2 && !e.ctrlKey) openMenu(row, 0, 0, false, true);
   };
   table.onpointerdown = (e) => {
     if (!e.isPrimary) return;
     drop(); held = false; slide = null;
-    if (right) rightDone();
-    const row = rowAt(e);
-    if (!row) return;
-    from = e;
-    if (e.pointerType === 'mouse' && e.button === 2) {
-      right = true;
-      addEventListener('contextmenu', noNative, true);
-      table.setPointerCapture(e.pointerId);
-      slide = openMenu(row, e.clientX, e.clientY);
-    }
-    if (e.pointerType !== 'touch') return;
-    press = row;
+    const row = rowAt(e), mouse = isRight(e);
+    if (!row || !(mouse || e.pointerType === 'touch')) return;
+    from = e; press = row;
     row.classList.add('press');
-    hold = setTimeout(() => (row.isConnected ? holdAt(row, from.clientX, from.clientY) : drop()), 380);
+    if (mouse) table.setPointerCapture(e.pointerId);
+    hold = setTimeout(() => {
+      if (!row.isConnected) return drop();
+      if (!mouse) return holdAt(row, from.clientX, from.clientY);
+      drop(); slide = openMenu(row, from.clientX, from.clientY);
+    }, mouse ? 200 : 380);
   };
   table.onpointermove = (e) => {
     if (!from || !e.isPrimary || !(slide || press)) return;
+    if (press && e.pointerType === 'mouse') { from = e; return; } // the bubble opens where the mouse is by then
     if (Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < 10) return;
     if (slide) slide.move(e.clientX, e.clientY); else if (!held) drop();
   };
-  table.onpointerup = (e) => { if (!e.isPrimary) return; drop(); const s = slide; slide = null; s?.up(); if (right) setTimeout(rightDone, 60); };
-  table.onpointercancel = () => { drop(); slide = null; rightDone(); };
+  table.onpointerup = (e) => { if (!e.isPrimary) return; drop(); const s = slide; slide = null; s?.up(); };
+  table.onpointercancel = () => { drop(); slide = null; };
   // the list stays still while the finger slides over the bubble
   table.addEventListener('touchmove', (e) => { if (held && e.cancelable) e.preventDefault(); }, { passive: false });
   // letting go after a hold is not a tap
@@ -316,6 +312,9 @@ function home() {
     names[i + (e.key === 'ArrowDown' ? 1 : -1)]?.focus();
   };
 }
+
+// The browser's own right-click menu is off everywhere. Not for touch: on Android that would also stop selecting and pasting.
+addEventListener('contextmenu', (e) => { if (e.pointerType !== 'touch') e.preventDefault(); });
 
 // ---------------------------------------------------------------- live numbers
 const base = new WeakMap();

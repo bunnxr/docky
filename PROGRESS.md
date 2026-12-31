@@ -59,6 +59,9 @@
 - New layout: left-aligned, very large name, stacked menu.
 - PC layout: name and menu in a fixed left column, pages use the full width. MIT licence and user name `bunnxr` filled in.
 - Row menu moved from the three-dot button to a bubble: hold a row (phone) or the right mouse button (PC), slide, let go.
+- Logs: live from the start, pause on scrolling up, go on at the end; no Pause button. Browser right-click menu off, bubble only on hold.
+- Small arrow instead of the "new lines" button; softer Stop, Restart and Delete.
+- Shell: no text box on a PC, so Windows draws no blue dot on it.
 - Smoother: pages cross-fade, rows and tabs update in place, logs slide, scroll position kept. Rules in ARCHITECTURE.md section 16.
 
 ### 2026-12-31: explaining errors, planned

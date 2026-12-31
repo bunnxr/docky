@@ -13,9 +13,14 @@ export function mountShell(host, stack, svc, start) {
   const box = id(stack.name + svc.name);
   host.innerHTML = `<div class="tools"><div class="seg" role="group" aria-label="Shell"><button data-sh="bash" aria-pressed="true">bash</button><button data-sh="sh" aria-pressed="false">sh</button></div>
     <code class="run">docker exec -it ${esc(cname(stack, svc))} <span data-shn>bash</span></code></div>
-    <div class="term"><div class="scr"></div><textarea aria-label="Terminal input" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea></div>
+    <div class="term" tabindex="-1" role="application" aria-label="Terminal"><div class="scr"></div><textarea tabindex="-1" aria-label="Terminal input" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea></div>
     <div class="keys" role="group" aria-label="Keys a phone keyboard lacks">${[['Escape', 'Esc'], ['Tab', 'Tab'], ['ctrl', 'Ctrl'], ['ArrowLeft', '\u2190', 'Left'], ['ArrowUp', '\u2191', 'Up'], ['ArrowDown', '\u2193', 'Down'], ['ArrowRight', '\u2192', 'Right']].map(([k, t, l]) => `<button data-key="${k}" ${l ? `aria-label="${l}"` : ''} ${k === 'ctrl' ? 'aria-pressed="false"' : ''}>${t}</button>`).join('')}</div>`;
   const scr = $('.scr', host), ta = $('textarea', host), term = $('.term', host);
+  // Only a touch screen needs a real text box, for its keyboard. On a PC the shell itself takes the keys:
+  // Windows' text cursor indicator draws a dot on any focused text box, even an invisible one off the screen.
+  const touch = matchMedia('(pointer: coarse)').matches, field = touch ? ta : term;
+  field.tabIndex = 0;
+  const focus = () => field.focus({ preventScroll: true });
   let cwd = '/app', line = '', caret = 0, hist = [], hi = 0, shell = 'bash', over = false, live = 0;
   const dirs = { '/': ['app', 'bin', 'config', 'data', 'etc', 'proc', 'tmp', 'usr', 'var'], '/app': ['dist', 'node_modules', 'package.json', 'start.sh'], '/config': ['settings.conf', 'logs'], '/data': ['library', 'thumbs', 'upload', 'backups'], '/app/dist': ['main.js', 'services'] };
   const isFile = (n) => /\./.test(n);
@@ -78,17 +83,24 @@ export function mountShell(host, stack, svc, start) {
   const setCtrl = (on) => ctrlKey.setAttribute('aria-pressed', on);
   const press = (key) => { const c = ctrlKey.getAttribute('aria-pressed') === 'true'; setCtrl(false); ta.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: c, bubbles: true, cancelable: true })); };
   $('.keys', host).addEventListener('pointerdown', (e) => e.preventDefault()); // keeps the keyboard open
-  $('.keys', host).addEventListener('click', (e) => { const k = e.target.closest('[data-key]')?.dataset.key; if (!k) return; k === 'ctrl' ? setCtrl(ctrlKey.getAttribute('aria-pressed') !== 'true') : press(k); ta.focus({ preventScroll: true }); });
+  $('.keys', host).addEventListener('click', (e) => { const k = e.target.closest('[data-key]')?.dataset.key; if (!k) return; k === 'ctrl' ? setCtrl(ctrlKey.getAttribute('aria-pressed') !== 'true') : press(k); focus(); });
   ta.addEventListener('input', () => {
     if (ctrlKey.getAttribute('aria-pressed') === 'true' && ta.value) { const k = ta.value.at(-1); ta.value = ''; return press(k); }
     const t = ta.value; ta.value = '';
+    insert(t);
+  });
+  const insert = (t) => {
     if (live || over) return;
     const parts = t.split('\n');
     parts.forEach((p, i) => { line = line.slice(0, caret) + p + line.slice(caret); caret += p.length; if (i < parts.length - 1) run(line); });
     draw();
-  });
-  ta.addEventListener('keydown', (e) => {
+  };
+  term.addEventListener('paste', (e) => { if (e.target === ta) return; e.preventDefault(); insert(e.clipboardData.getData('text').replace(/\r\n?/g, '\n')); });
+  term.addEventListener('keydown', (e) => {
     const k = e.key;
+    // accents and Chinese, Japanese or Korean typing do need the text box
+    if (e.target !== ta && (k === 'Dead' || k === 'Process')) return ta.focus({ preventScroll: true });
+    if (e.target !== ta && k.length === 1 && (e.getModifierState('AltGraph') || !(e.ctrlKey || e.metaKey || e.altKey))) { e.preventDefault(); return insert(k); }
     if (e.ctrlKey && k.toLowerCase() === 'c' && !getSelection().toString()) { e.preventDefault(); if (live) { clearInterval(live); live = 0; print('^C'); } else { print(prompt() + esc(line) + '^C'); line = ''; caret = 0; } return draw(); }
     if (e.ctrlKey && k.toLowerCase() === 'l') { e.preventDefault(); scr.innerHTML = ''; return draw(); }
     if (over && k === 'Enter') { e.preventDefault(); over = false; scr.innerHTML = ''; return draw(); }
@@ -112,15 +124,15 @@ export function mountShell(host, stack, svc, start) {
       draw();
     }
   });
-  term.addEventListener('click', () => { if (!getSelection().toString()) ta.focus({ preventScroll: true }); });
+  term.addEventListener('click', () => { if (!getSelection().toString()) focus(); });
   host.querySelectorAll('[data-sh]').forEach((b) => (b.onclick = () => {
     shell = b.dataset.sh; over = false; line = ''; caret = 0; scr.innerHTML = '';
     host.querySelectorAll('[data-sh]').forEach((x) => x.setAttribute('aria-pressed', x === b));
     $('[data-shn]', host).textContent = shell;
-    draw(); ta.focus();
+    draw(); focus();
   }));
   draw();
-  if (matchMedia('(hover: hover)').matches) ta.focus({ preventScroll: true });
+  if (matchMedia('(hover: hover)').matches) focus();
   return () => clearInterval(live);
 }
 export const cname = (stack, svc) => (stack.services.length === 1 ? svc.name : `${stack.name}-${svc.name}`);
