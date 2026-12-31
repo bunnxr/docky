@@ -111,7 +111,7 @@ Container { host, id, name, image, imageId, imageSize: number|null,
 
 Problem   { severity: "error"|"warning", message, path: string|null, line: number|null }
 Reason    { kind: string, title: string, fix: string|null, service: string|null, lines: string[] }   // section 10, Explaining failures
-Settings  { authEnabled: boolean, username: string|null, dockerDir: string, allowedHosts: string[], homeView: "stacks"|"containers", version: string }
+Settings  { authEnabled: boolean, dockerDir: string, allowedHosts: string[], homeView: "stacks"|"containers", version: string }
 Notice    { id, severity: "warning"|"error", message }
 Updates   { checkedAt: string|null, containers: string[], failed: number }   // container IDs with a newer image; section 13
 ```
@@ -191,9 +191,9 @@ A broken stack stays listed with the services from the quick parse or from conta
 Access to Docky equals root on the host, so this part has no shortcuts.
 
 - **Setup.** While no account exists, everything except the page, `/assets/*` and `POST /api/setup` answers 403 `setup_required`. Setup works once; the check and the write are under one lock. Whoever opens Docky first makes the account, so the README says to do it straight away.
-- **Password.** At least 8 characters. argon2id, 19 MiB, 2 passes, 1 thread, 16-byte salt, stored in the standard `$argon2id$...` form. One hash at a time (mutex), so logins cannot fill the RAM.
+- **Password.** One password, no username. Any characters, at least 4, no other rules. argon2id, 19 MiB, 2 passes, 1 thread, 16-byte salt, stored in the standard `$argon2id$...` form. One hash at a time (mutex), so logins cannot fill the RAM.
 - **Session.** 32 random bytes in the cookie `docky_session`: `HttpOnly`, `SameSite=Lax`, `Path=/`, 30 days, renewed at most once a day. `Secure` is added when the request came over TLS or with `X-Forwarded-Proto: https`. Only the SHA-256 of the token is stored. Changing the password ends all other sessions.
-- **Rate limit.** Per connecting address: after 5 failures, wait 30 s, doubling up to 15 min; success clears it. `X-Forwarded-For` is ignored, so behind a proxy all visitors share one count. Same message and same work for a wrong username and a wrong password.
+- **Rate limit.** Per connecting address: after 5 failures, wait 30 s, doubling up to 15 min; success clears it. `X-Forwarded-For` is ignored, so behind a proxy all visitors share one count.
 - **Off and on.** Settings can turn login off after asking for the password. The account is kept, so turning it on again needs only the same password. The UI says plainly that anyone who can reach the port then controls the host.
 - **Host check while login is off.** Without a cookie, a hostile website could reach Docky by pointing its own name at the server (DNS rebinding). So while login is off, the `Host` header must be an IP address, `localhost`, Docky's own `.local` name, or a name in `allowedHosts`; otherwise 403 `bad_host`. The name in use when login is turned off is added automatically.
 - **Cross-site requests.** `http.CrossOriginProtection` from the standard library on all routes. It lets GET through, so no GET may change anything.
@@ -203,7 +203,7 @@ Access to Docky equals root on the host, so this part has no shortcuts.
 ### `/data/docky.json` (mode 0600, written to a temporary file, then renamed)
 ```json
 { "version": 1,
-  "account": { "username": "...", "hash": "$argon2id$..." },
+  "account": { "hash": "$argon2id$..." },
   "sessions": [{ "hash": "hex", "expires": "..." }],
   "settings": { "authEnabled": true, "allowedHosts": [] },
   "hosts": [{ "id": "a1b2c3d4", "name": "nas", "kind": "tcp", "address": "tcp://192.0.2.10:2376", "tls": true }] }
@@ -217,10 +217,10 @@ All need a session unless noted. `{h}` host ID, `{c}` container ID, `{s}` stack 
 ### Account
 | Method, path | Body | Answer |
 |---|---|---|
-| `POST /api/setup` (open) | `{username, password}` | 204 + cookie |
-| `POST /api/login` (open) | `{username, password}` | 204 + cookie, or 401 `wrong_password` |
+| `POST /api/setup` (open) | `{password}` | 204 + cookie |
+| `POST /api/login` (open) | `{password}` | 204 + cookie, or 401 `wrong_password` |
 | `POST /api/logout` | none | 204 |
-| `PUT /api/account` | `{currentPassword, username?, newPassword?}` | 204 |
+| `PUT /api/account` | `{currentPassword, newPassword}` | 204 |
 | `PUT /api/settings` | `{currentPassword?, authEnabled?, allowedHosts?, homeView?}` | `Settings`. Changing `authEnabled` needs `currentPassword` |
 
 After setup or login the client reloads the page, which brings the state.
@@ -563,7 +563,7 @@ The Hosts page ends with a line "Agents, coming soon": a small helper on another
 - Home lists the containers of every machine in one list sorted by name, without headings or marks for the machine. The app's own page says "on nas", and so does the question before deleting. One picker above the list ("All machines", or one machine) narrows it; the choice is kept in the browser. No search box and no All/Running/Stopped/Problems filter. A machine that does not answer is named at the end of the list with its error.
 - "Pull and recreate" needs a compose file, so it is for stacks on this machine only. Disk shows one machine at a time, with the same picker.
 - **A row's menu has no button.** It is a bubble of round icons that springs up above the pointer: after 0.2 s of holding the right mouse button (a right click alone does nothing; the menu key and Shift+F10 work too), or 0.38 s of holding on a touch screen. Slide onto an icon while holding, it grows, let go to choose; let go without sliding and it stays open to click or tap; slide away and let go to cancel. Only actions that can be used now are in it. Movement is `transform` and `opacity` only, and on touch the list does not scroll meanwhile. The hold is timed in our code, because iPhones send no `contextmenu`. Letting go after a hold, or the click that closes the bubble, does not open the row. A short vibration on open and on each icon on touch, where the browser has it (not on iPhones).
-- **Layout: everything starts at the left edge**, nothing is centred except dialogs. The header is the name "Docky" very large (60 to 108 px, following the window), the menu stacked under it in small capitals, then the page; it scrolls away with the page. Below 1100 px wide, a container's page keeps name and menu on one small line, because logs, shell and files need the height. **From 1100 px wide** name and menu stand still in a column on the left on every page, and the page starts beside them at the top and uses the rest of the width (up to 1500 px): Disk shows its four totals side by side, Settings has two columns. Login has the same large name. No logo; the skull is only the favicon.
+- **Layout: everything starts at the left edge**, nothing is centred except dialogs. The header is the name "Docky" very large (60 to 108 px, following the window), the menu stacked under it in small capitals, then the page; it scrolls away with the page. Below 1100 px wide, a container's page keeps name and menu on one small line, because logs, shell and files need the height. **From 1100 px wide** name and menu stand still in a column on the left on every page, and the page starts beside them at the top and uses the rest of the width (up to 1500 px): Disk shows its four totals side by side, Settings has two columns. Login has the same large name, one password field with the focus in it from the start, and from 1000 px wide a snowy mountain in dither dots on the right. The dots are stored in the code (`peak.js`, about 7 KB packed), loaded only on this page after the form is there, and drawn once on a canvas. No image file, nothing runs afterwards, and narrow screens do not load it. No logo; the skull is only the favicon.
 - Look: `#242424`, Space Grotesk and Roboto Mono (self-hosted, latin only, preloaded), white accent, skull favicon from the portfolio. The approved mock-up decides the details.
 - Lazy chunks: editor (CodeMirror, yaml, validator), terminal (xterm). Load them on hover or focus of the tab, so opening feels instant.
 - **Logs are live or paused, without a button.** They open at the end, live. Any move up (wheel, swipe, keys, scroll bar) or selecting text pauses at once, before the first pixel, and then nothing moves. Reaching the end again goes on live. A small round arrow in the corner jumps there; it shows only while paused and scrolling towards the end, and fades 1.4 s after. No counter. A finger resting on the lines holds them still. One eased motion (`scrollTop` in `requestAnimationFrame`, only while there is something to catch up) serves new lines and the way back; from far away only the last screen glides by. Lines removed or added at the top move the view by the same amount (`overflow-anchor` is off, Safari does not have it). A search while paused keeps the line at the top in place.

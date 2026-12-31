@@ -13,6 +13,7 @@ Find files here first. Update it whenever a file is added, removed, renamed or c
 | `ARCHITECTURE.md` | The contract between backend and frontend. Sections: 2 layout, 3 state, 4 HTTP rules, 5 login, 6 endpoints, 7 WebSockets, 8 validation, 9 files, 10 jobs, 11 converter, 12 metrics, 13 disk, 14 hosts, 15 self-protection, 16 frontend, 17 targets, 18 release, 19 phases. |
 | `README.md` | For users: compose file to copy, settings, other hosts, security, building. |
 | `LICENSE` | MIT licence. |
+| `tools/peak.mjs` | Works out the dots of the login page's mountain and writes `mockup/js/peak.js`. Run by hand, only to change the picture. |
 | `mockup/` | Clickable UI mock-up for the user to approve, made by a separate agent. Holds copies of the portfolio's fonts and skull favicon. Not part of the app. |
 
 ## Planned

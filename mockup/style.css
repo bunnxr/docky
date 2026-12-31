@@ -334,6 +334,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 14px; padding
 
 /* ---- login ---- */
 .auth { min-height: 100dvh; display: grid; place-content: center start; justify-items: start; padding: 30px var(--pad); gap: 34px; animation: in .3s var(--ease); }
+.peak { position: fixed; right: 0; bottom: 0; z-index: -1; pointer-events: none; animation: in .6s var(--ease); }
 .auth form { width: min(320px, 100vw - 40px); display: grid; gap: 14px; }
 .auth h1 { font: 500 clamp(60px, 8vw, 108px)/.8 var(--display); letter-spacing: -.075em; margin: 0 0 26px -.05em; } .auth form > p:not(.err) { color: var(--muted); margin: -8px 0 8px; } .auth .btn { margin-top: 6px; min-height: 46px; } .mock { font-size: 13px; color: var(--muted); } .mock a { text-underline-offset: 3px; }
 

@@ -7,8 +7,8 @@ import { mountShell, cname } from './terminal.js';
 
 // ---------------------------------------------------------------- state
 const saved = JSON.parse(localStorage.getItem('docky-mock') ?? '{}');
-const S = { setup: false, authed: false, login: true, user: 'admin', show: 'all', view: 'stacks', ...saved, shut: new Set(['nextcloud', 'paperless']) };
-const keep = () => localStorage.setItem('docky-mock', JSON.stringify({ setup: S.setup, authed: S.authed, login: S.login, user: S.user, show: S.show, view: S.view }));
+const S = { setup: false, authed: false, login: true, show: 'all', view: 'stacks', ...saved, shut: new Set(['nextcloud', 'paperless']) };
+const keep = () => localStorage.setItem('docky-mock', JSON.stringify({ setup: S.setup, authed: S.authed, login: S.login, show: S.show, view: S.view }));
 // every stack knows its machine; its id is unique across machines
 const allStacks = () => hosts.flatMap((h) => h.stacks.map((st) => { st.host = h; return st; }));
 const shown = () => hosts.filter((h) => S.show === 'all' || h.id === S.show);
@@ -922,7 +922,7 @@ function settings() {
   main.innerHTML = `<div class="page mid"><h1>Settings</h1>
     <div class="set"><div><h2 id="lv">Home list</h2><p data-vt></p></div><div class="seg" role="group" aria-labelledby="lv"><button data-view="stacks">Stacks</button><button data-view="containers">Containers</button></div></div>
     <div class="set"><div><h2 id="ll">Login</h2><p data-lt></p></div><button class="switch" role="switch" aria-labelledby="ll" data-login><i></i></button></div>
-    <div class="set" data-pw><div><h2>Password</h2><p>Signed in as ${esc(S.user)}.</p></div><span class="rowbtns"><button class="btn sm" data-chg>Change password</button><button class="btn sm" data-out>Log out</button></span></div>
+    <div class="set" data-pw><div><h2>Password</h2><p>One password for everyone who uses Docky.</p></div><span class="rowbtns"><button class="btn sm" data-chg>Change password</button><button class="btn sm" data-out>Log out</button></span></div>
     <div class="set"><div><h2>Docker folder</h2><p>Set with <code>DOCKY_DIR</code> in Docky's own compose file, so it cannot be changed here.</p></div><code class="ro">${DIR}</code></div>
     <div class="set"><div><h2>Version</h2><p>Docky 0.1.0, Docker 29.10.2, Compose 5.8.1</p></div></div>
     <p class="by">Made by <a tabindex="0" role="link" data-to="https://bunnxr.com">@bunnxr</a></p></div>`;
@@ -933,17 +933,17 @@ function settings() {
   $$('[data-view]').forEach((b) => (b.onclick = () => { S.view = b.dataset.view; keep(); view(); }));
   view();
   const sw = $('[data-login]');
-  const draw = () => { sw.setAttribute('aria-checked', S.login); $('[data-lt]').textContent = S.login ? 'Docky asks for a username and password.' : 'Off. Anyone who can open this page controls Docker.'; $('[data-lt]').className = S.login ? '' : 'warn'; $('[data-pw]').hidden = !S.login; };
+  const draw = () => { sw.setAttribute('aria-checked', S.login); $('[data-lt]').textContent = S.login ? 'Docky asks for the password.' : 'Off. Anyone who can open this page controls Docker.'; $('[data-lt]').className = S.login ? '' : 'warn'; $('[data-pw]').hidden = !S.login; };
   draw();
   sw.onclick = async () => {
     if (S.login) {
-      const ok = await ask({ title: 'Turn login off?', danger: true, ok: 'Turn off', body: '<p>Anyone who can open this page will be able to control Docker on every host.</p><label class="field"><span>Your password</span><input type="password" name="p" autocomplete="current-password"></label>', check: (d) => (d.p ? '' : 'Enter your password.') });
+      const ok = await ask({ title: 'Turn login off?', danger: true, ok: 'Turn off', body: '<p>Anyone who can open this page will be able to control Docker on every host.</p><label class="field"><span>Password</span><input type="password" name="p" autocomplete="current-password"></label>', check: (d) => (d.p ? '' : 'Enter your password.') });
       if (!ok) return;
     }
     S.login = !S.login; keep(); draw(); sw.focus();
   };
   $('[data-chg]').onclick = async () => {
-    const ok = await ask({ title: 'Change password', ok: 'Change', body: `<label class="field"><span>Current password</span><input type="password" name="o" autocomplete="current-password"></label><label class="field"><span>New password</span><input type="password" name="a" autocomplete="new-password"></label><label class="field"><span>New password again</span><input type="password" name="b" autocomplete="new-password"></label>`, check: (d) => (!d.o ? 'Enter your current password.' : d.a.length < 8 ? 'Use at least 8 characters.' : d.a !== d.b ? 'The two new passwords differ.' : '') });
+    const ok = await ask({ title: 'Change password', ok: 'Change', body: `<label class="field"><span>Current password</span><input type="password" name="o" autocomplete="current-password"></label><label class="field"><span>New password</span><input type="password" name="a" autocomplete="new-password"></label>`, check: (d) => (!d.o ? 'Enter your current password.' : d.a.length < 4 ? 'Use at least 4 characters.' : '') });
     if (ok) toast('password changed');
   };
   $('[data-out]').onclick = () => { S.authed = false; keep(); go('/login'); };
@@ -953,21 +953,32 @@ function settings() {
 function auth(first) {
   top.hidden = true;
   document.title = first ? 'Welcome - Docky' : 'Log in - Docky';
-  main.innerHTML = `<div class="auth"><form novalidate><h1>Docky</h1><p>${first ? 'Create your login.' : ''}</p>
-    <label class="field"><span>Username</span><input name="u" autocomplete="username" autocapitalize="off" spellcheck="false" value="${first ? '' : esc(S.user)}"></label>
-    <label class="field"><span>Password</span><input name="p" type="password" autocomplete="${first ? 'new-password' : 'current-password'}"></label>
-    ${first ? '<label class="field"><span>Password again</span><input name="b" type="password" autocomplete="new-password"></label>' : ''}
-    <p class="err" role="alert" hidden></p><button class="btn primary">${first ? 'Create login' : 'Log in'}</button></form>
-    <p class="mock">Mock-up: ${first ? 'any name and an 8 character password will do. <a tabindex="0" role="link" data-to="#/login">See the normal login</a>' : 'any password works. <a tabindex="0" role="link" data-to="#/setup">See the first visit</a>'}</p></div>`;
+  main.innerHTML = `<div class="auth"><form novalidate><h1>Docky</h1>
+    <label class="field"><span>${first ? 'Choose a password' : 'Password'}</span><input name="p" type="password" autocomplete="${first ? 'new-password' : 'current-password'}" autofocus></label>
+    <p class="err" role="alert" hidden></p><button class="btn primary">${first ? 'Start' : 'Log in'}</button></form>
+    <p class="mock">Mock-up: ${first ? 'any 4 characters will do. <a tabindex="0" role="link" data-to="#/login">See the normal login</a>' : 'any password works. <a tabindex="0" role="link" data-to="#/setup">See the first visit</a>'}</p>
+    <canvas class="peak" aria-hidden="true" hidden></canvas></div>`;
   const form = $('form', main);
-  $(first ? '[name=u]' : '[name=p]', form).focus();
+  $('[name=p]', form).focus({ preventScroll: true });
+  // The mountain: only on wide screens, after the form is there, drawn once for this window size
+  const peak = $('.peak', main); let had = 0;
+  const paint = async () => {
+    if (innerWidth < 1000) { peak.hidden = true; return; }
+    const { W, H, draw } = await import('./peak.js'), dpr = devicePixelRatio || 1;
+    const n = Math.max(2, Math.floor(Math.min((innerWidth - 400) * dpr / W, innerHeight * dpr * 1.12 / H)));
+    if (!peak.isConnected) return;
+    if (n !== had) { draw(peak, had = n); peak.style.width = `${W * n / dpr}px`; }
+    peak.hidden = false;
+  };
+  requestAnimationFrame(() => setTimeout(paint));
+  addEventListener('resize', paint); leave = () => removeEventListener('resize', paint);
   form.onsubmit = (e) => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(form));
-    const bad = !d.u.trim() ? 'Enter a username.' : !d.p ? 'Enter a password.' : first && d.p.length < 8 ? 'Use at least 8 characters.' : first && d.p !== d.b ? 'The two passwords differ.' : '';
+    const bad = !d.p ? 'Enter the password.' : first && d.p.length < 4 ? 'Use at least 4 characters.' : '';
     const p = $('.err', form); p.textContent = bad; p.hidden = !bad;
     if (bad) return;
-    S.setup = S.authed = true; S.login = first ? true : S.login; S.user = d.u.trim(); keep();
+    S.setup = S.authed = true; S.login = first ? true : S.login; keep();
     go('/');
   };
 }

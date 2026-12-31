@@ -34,7 +34,7 @@ Then:
 docker compose up -d
 ```
 
-Open `http://docky.local`, or `http://your-server:5005` with your server's address, and choose a username and password. Do this straight away: the first person to open the page creates the account.
+Open `http://docky.local`, or `http://your-server:5005` with your server's address, and choose a password. Do this straight away: the first person to open the page sets it.
 
 ## Your docker folder
 
