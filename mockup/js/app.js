@@ -86,10 +86,26 @@ async function deleteFolder(st) {
   location.hash === '#/' ? refresh?.() : go('/');
 }
 const SELF_CMD = `cd ${DIR}/docky && docker compose restart`;
-async function copy(t, b) {
-  try { await navigator.clipboard.writeText(t); } catch { const a = document.createElement('textarea'); a.value = t; b.after(a); a.select(); document.execCommand('copy'); a.remove(); }
-  b.textContent = 'Copied'; setTimeout(() => (b.textContent = 'Copy'), 1500);
+// The clipboard of the browser works only on https and localhost, so plain http needs the old way
+async function toClipboard(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch { /* below */ }
+  const a = document.createElement('textarea'), had = document.activeElement;
+  a.value = t; a.readOnly = true; a.className = 'sr'; document.body.append(a);
+  a.select(); a.setSelectionRange(0, t.length);
+  const ok = document.execCommand('copy');
+  a.remove(); had?.focus?.({ preventScroll: true });
+  return ok;
 }
+async function copy(t, b) {
+  b.textContent = (await toClipboard(t)) ? 'Copied' : 'Not copied'; setTimeout(() => (b.textContent = 'Copy'), 1500);
+}
+// A port copies the machine's address with it, without http: Tailscale's address if the machine has one, else the local one
+const address = (h) => h.tailscale || h.ip;
+const portBtn = (st, p) => { const [out, inside] = p.split(':'), a = `${address(st.host)}:${out}`; return `<button class="port" data-copy="${esc(a)}" aria-label="Copy ${esc(a)}" title="Copy ${esc(a)}${inside ? `. Port ${esc(inside)} in the container` : ''}">${esc(out)}</button>`; };
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest?.('[data-copy]');
+  if (b) toast((await toClipboard(b.dataset.copy)) ? `Copied ${b.dataset.copy}` : `Could not copy ${b.dataset.copy}`);
+});
 // Docky would die halfway through, so it only shows what to type
 function selfMenu(row, st, at) {
   pop(row, (el) => {
@@ -188,7 +204,7 @@ function home() {
   const ports = (v, st) => {
     if (v.net === 'host') return '<span class="dim" title="Uses the host network">host</span>';
     if (!v.ports.length) return '';
-    const shown = v.ports.slice(0, 2).map((p) => `<a tabindex="0" role="link" data-port="${p.split(':')[0]}" data-on="${esc(st.host.local ? location.hostname : st.host.addr.split(':')[0])}" title="${p.split(':')[0]} on the host, ${p.split(':')[1]} inside">${p.split(':')[0]}</a>`).join('');
+    const shown = v.ports.slice(0, 2).map((p) => portBtn(st, p)).join('');
     return isUp(v) ? shown : `<span class="dim">${v.ports.map((p) => p.split(':')[0]).join(' ')}</span>`;
   };
   const metrics = (v, key) => {
@@ -246,8 +262,6 @@ function home() {
   refresh();
   const of = (key) => { const [a, b] = key.split('/'); const st = findStack(a); return [st, b ? st.services.find((v) => v.name === b) : null]; };
   table.onclick = (e) => {
-    const p = e.target.closest('[data-port]');
-    if (p) { e.preventDefault(); return toast(`opens http://${p.dataset.on}:${p.dataset.port}`); }
     const f = e.target.closest('[data-fold]');
     if (f) { S.shut.has(f.dataset.fold) ? S.shut.delete(f.dataset.fold) : S.shut.add(f.dataset.fold); return refresh(); }
     const i = e.target.closest('[data-idle]');
@@ -385,7 +399,7 @@ function service(name, svcName, tab = 'logs') {
     patch($('.sacts'), st.self ? `<button class="btn sm" data-self aria-expanded="false">Restart or update</button>` : st.broken ? '' : `${canStop(v) ? b('stop', 'stop', 'Stop') : b('start', 'play', 'Start')}${b('restart', 'restart', 'Restart', !canStop(v))}${b('delete', 'trash', 'Delete', v.state === 'none', 'quiet')}`);
     if (f) $(`.sacts [data-act="${f}"]:not([disabled])`)?.focus();
     const key = `${name}/${v.name}`, m = (l, html, attr = '') => `<div><dt>${l}</dt><dd ${attr}>${html}</dd></div>`;
-    patch($('.mets'), (isUp(v) ? m('CPU', '', `data-m="cpu" data-id="${key}"`) + m('RAM', '', `data-m="ram" data-id="${key}"`) + (v.net === 'host' ? m('Network', '&ndash;') : m('Down', '', `data-m="down" data-id="${key}"`) + m('Up', '', `data-m="up" data-id="${key}"`)) : '') + (v.size ? m('Image', mb(v.size), `title="${esc(v.image)}"`) : '') + (v.net === 'host' ? m('Ports', 'host') : v.ports.length ? m('Ports', v.ports.map((p) => p.split(':')[0]).join(' ')) : ''));
+    patch($('.mets'), (isUp(v) ? m('CPU', '', `data-m="cpu" data-id="${key}"`) + m('RAM', '', `data-m="ram" data-id="${key}"`) + (v.net === 'host' ? m('Network', '&ndash;') : m('Down', '', `data-m="down" data-id="${key}"`) + m('Up', '', `data-m="up" data-id="${key}"`)) : '') + (v.size ? m('Image', mb(v.size), `title="${esc(v.image)}"`) : '') + (v.net === 'host' ? m('Ports', 'host', 'data-ports') : v.ports.length ? m('Ports', isUp(v) ? v.ports.map((p) => portBtn(st, p)).join('') : v.ports.map((p) => p.split(':')[0]).join(' '), 'data-ports') : ''));
     paintLive();
     if (was !== v.state && !v.busy) { was = v.state; if (tab !== 'files') mount(); }
   };
@@ -662,7 +676,7 @@ const runBox = (st) => {
 };
 const outEnd = () => $$('.runbox .out').forEach((o) => (o.scrollTop = o.scrollHeight));
 // Links without href, so the browser shows no address bar at the bottom while hovering. This gives them back what links do.
-const isLink = (e) => e.target.closest?.('a[data-to], a[data-port]');
+const isLink = (e) => e.target.closest?.('a[data-to]');
 const openTab = (a) => a.dataset.to && window.open(a.dataset.to, '_blank', 'noopener');
 document.addEventListener('click', (e) => {
   const a = isLink(e);
@@ -671,7 +685,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('mousedown', (e) => { if (e.button === 1 && isLink(e)) e.preventDefault(); });
 document.addEventListener('auxclick', (e) => { const a = isLink(e); if (a && e.button === 1) openTab(a); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('a[data-to], a[data-port]')) { e.preventDefault(); e.target.click(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('a[data-to]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('[data-rx]'), st = b && findStack(b.dataset.id), it = st?.run;
   if (!it) return;

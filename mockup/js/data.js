@@ -60,9 +60,9 @@ const nas = [
 ];
 
 export const hosts = [
-  { id: 'local', name: 'This machine', addr: '/var/run/docker.sock', kind: 'socket', version: '29.10.2', cpus: 8, ram: 32, online: true, local: true, stacks: local },
-  { id: 'nas', name: 'nas', addr: '10.0.0.20:2376', kind: 'tcp', tls: true, version: '28.5.1', cpus: 4, ram: 16, online: true, stacks: nas },
-  { id: 'vps', name: 'vps', addr: '10.8.0.4:2375', kind: 'tcp', tls: false, version: '', online: false, error: 'No answer after 5 s', stacks: [] },
+  { id: 'local', name: 'This machine', addr: '/var/run/docker.sock', ip: '192.168.1.10', tailscale: /^\d+(\.\d+){3}$/.test(location.hostname) ? location.hostname : '100.64.0.10', kind: 'socket', version: '29.10.2', cpus: 8, ram: 32, online: true, local: true, stacks: local },
+  { id: 'nas', name: 'nas', addr: '10.0.0.20:2376', ip: '10.0.0.20', kind: 'tcp', tls: true, version: '28.5.1', cpus: 4, ram: 16, online: true, stacks: nas },
+  { id: 'vps', name: 'vps', addr: '10.8.0.4:2375', ip: '10.8.0.4', kind: 'tcp', tls: false, version: '', online: false, error: 'No answer after 5 s', stacks: [] },
 ];
 
 export const DIR = '/docker';

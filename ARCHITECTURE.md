@@ -93,7 +93,8 @@ State     { boot: string, rev: number, hosts: Host[], stacks: Stack[], container
 
 Host      { id, name, kind: "local"|"socket"|"tcp", address, tls: boolean,
             state: "connecting"|"up"|"down", error: string|null,
-            engine: string|null, api: string|null, cpus: number|null, memTotal: number|null }
+            engine: string|null, api: string|null, cpus: number|null, memTotal: number|null,
+            ip: string|null }   // what a click on a port copies, see section 16
 
 Stack     { id, dir, file, project, status: "running"|"partial"|"stopped"|"inactive"|"error",
             services: Service[], problems: Problem[], protected: boolean }
@@ -567,6 +568,8 @@ The Hosts page ends with a line "Agents, coming soon": a small helper on another
 - Lazy chunks: editor (CodeMirror, yaml, validator), terminal (xterm). Load them on hover or focus of the tab, so opening feels instant.
 - **Logs are live or paused, without a button.** They open at the end, live. Any move up (wheel, swipe, keys, scroll bar) or selecting text pauses at once, before the first pixel, and then nothing moves. Reaching the end again goes on live. A small round arrow in the corner jumps there; it shows only while paused and scrolling towards the end, and fades 1.4 s after. No counter. A finger resting on the lines holds them still. One eased motion (`scrollTop` in `requestAnimationFrame`, only while there is something to catch up) serves new lines and the way back; from far away only the last screen glides by. Lines removed or added at the top move the view by the same amount (`overflow-anchor` is off, Safari does not have it). A search while paused keeps the line at the top in place.
 - **The browser's right-click menu is off** on the whole site, for the mouse only: on Android the same event also starts selecting and pasting.
+- **A click on a port copies `address:port`**, in the list and on the container's page, without `http://`, and says so. The address is `Host.ip`: for this machine its Tailscale address if it has one (an interface address in 100.64.0.0/10, such as on `tailscale0`), else the address of the interface with the default route; for a TCP host the one it was added with. A port published on one certain address copies that address. The browser's clipboard needs https, so on plain http `execCommand('copy')` is used.
+- Figures (CPU, RAM, image, down, up) are grey, very low ones darker; ports are bright. Columns have fixed widths next to each other and do not spread over a wide window; the status column fits the longest text, "Exited (137), restarting" (156 px).
 - Logs draw only the visible lines. Levels follow the rules in section 7; a line without one has no colour. Colour is never the only sign.
 - New: "Blank compose" is the first option and the one that opens, "From docker run" is second.
 - **On a PC no text box has the focus in the shell.** Windows' text cursor indicator draws a dot on any focused text box, also an invisible or off-screen one, and xterm.js focuses such a box. So with a mouse the terminal element takes the focus and passes keys and paste on; xterm's text box is used on touch screens, and when an accent key or an input method needs it.

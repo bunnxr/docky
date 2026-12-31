@@ -35,6 +35,8 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31 (user): Stop, Restart and Delete on a container's page are round soft icons** without outlines, like the bubble.
 - **2026-12-31 (user): No browser right-click menu anywhere;** a row's bubble opens only by holding the right button, not by a click.
 - **2026-12-31 (user): No three-dot button on the rows.** The menu is a bubble that works like holding Instagram's share button: hold, slide, let go. Same on a PC with the right mouse button.
+- **2026-12-31 (user): Figures are grey, only ports are bright, and the columns sit close together.** Exact figures stay.
+- **2026-12-31 (user): Clicking a port copies the address and port**, Tailscale address first, else the local one, without http.
 - **2026-12-31 (user): MIT licence, GitHub user `bunnxr`.** The app is not to be built until the user says so.
 - **2026-12-31 (user): Use the empty space on a PC.** Name and menu became a fixed column on the left, with the page beside it. Phones keep the stacked layout, which the user likes most there.
 - **2026-12-31 (user): Left-aligned, fashion-shop look (H&M, Zara):** very large name, menu stacked below it, then the containers. Replaces the centred page with a top bar. The one-line header on a container's page is our choice, for room.

@@ -62,6 +62,8 @@
 - Logs: live from the start, pause on scrolling up, go on at the end; no Pause button. Browser right-click menu off, bubble only on hold.
 - Small arrow instead of the "new lines" button; softer Stop, Restart and Delete.
 - Shell: no text box on a PC, so Windows draws no blue dot on it.
+- Figures greyer except ports; columns closer together.
+- A click on a port copies address and port.
 - Smoother: pages cross-fade, rows and tabs update in place, logs slide, scroll position kept. Rules in ARCHITECTURE.md section 16.
 
 ### 2026-12-31: explaining errors, planned
