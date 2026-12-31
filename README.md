@@ -11,7 +11,7 @@ Save this as `compose.yml` in an empty folder:
 ```yaml
 services:
   docky:
-    image: ghcr.io/OWNER/docky:latest
+    image: ghcr.io/bunnxr/docky:latest
     container_name: docky
     restart: unless-stopped
     network_mode: host
@@ -123,9 +123,13 @@ Other hosts have containers, logs, shell, metrics, images and disk use. Compose 
 You need only Docker. The `compose.yml` in this repository builds the image itself:
 
 ```bash
-git clone https://github.com/OWNER/docky.git
+git clone https://github.com/bunnxr/docky.git
 cd docky
 docker compose up -d --build
 ```
 
 How it works inside is in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Licence
+
+[MIT](LICENSE)

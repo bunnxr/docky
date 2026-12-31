@@ -4,12 +4,7 @@
 
 - Planning is done and written down. **There is no app code yet.**
 - The clickable UI mock-up is in `mockup/` (fake data) and waits for the user's approval.
-- **The image in the README does not exist.** `ghcr.io/OWNER/docky` can be pulled only after the first release, and after the GHCR package has been set to public by hand.
-
-## To fill in
-
-- `OWNER`: the GitHub user name, in README.md (image name and clone address).
-- A licence, if the user wants one. A public repo without one gives nobody the right to reuse it.
+- **The image in the README does not exist.** `ghcr.io/bunnxr/docky` can be pulled only after the first release, and after the GHCR package has been set to public by hand.
 
 ## Questions for the user
 
@@ -18,7 +13,7 @@
 
 ## Next
 
-1. User approves the mock-up.
+1. User approves the mock-up and says to start. Not before (user, 2026-12-31).
 2. Phase 1 (skeleton, login, list): ARCHITECTURE.md section 19. Go has to be installed first, or used through the `golang` image.
 3. Phases 2 to 8, each checked by the tester.
 
@@ -62,6 +57,7 @@
 - ASCII lettering for "@bunnxr" tried and removed; plain text again.
 - Calmer figures in the list.
 - New layout: left-aligned, very large name, stacked menu.
+- PC layout: name and menu in a fixed left column, pages use the full width. MIT licence and user name `bunnxr` filled in.
 - Smoother: pages cross-fade, rows and tabs update in place, logs slide, scroll position kept. Rules in ARCHITECTURE.md section 16.
 
 ### 2026-12-31: explaining errors, planned

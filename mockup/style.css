@@ -331,7 +331,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 14px; padding
 .auth h1 { font: 500 clamp(60px, 8vw, 108px)/.8 var(--display); letter-spacing: -.075em; margin: 0 0 26px -.05em; } .auth form > p:not(.err) { color: var(--muted); margin: -8px 0 8px; } .auth .btn { margin-top: 6px; min-height: 46px; } .mock { font-size: 13px; color: var(--muted); } .mock a { text-underline-offset: 3px; }
 
 /* ---- smaller screens ---- */
-@media (max-width: 1080px) and (min-width: 721px) {
+@media (max-width: 1400px) and (min-width: 721px) {
   .row { grid-template-columns: minmax(120px, 1.3fr) minmax(90px, 1fr) 52px 70px 80px 80px 88px 34px; column-gap: 6px; } .quick { display: none; } .ports { padding-left: 10px; gap: 8px; }
   .stabs { flex-wrap: wrap; gap: 4px 20px; }
 }
@@ -420,4 +420,23 @@ details summary { cursor: pointer; color: var(--muted); font-size: 14px; padding
   [data-mast=tall] .nav { padding: 11px 24px 11px 0; font-size: 13px; }
   .nhead { flex-wrap: wrap; gap: 8px 16px; } .nhead h1 { flex: none; } .nhead .seg { margin-left: -4px; }
   [data-mast=line] #top nav { margin-left: auto; } [data-mast=line] .nav { font-size: 12px; }
+}
+
+/* ---- PC: name and menu stay in a column on the left, the page uses the whole rest of the window ---- */
+@media (min-width: 1100px) {
+  :root { --name: clamp(76px, 6.8vw, 108px); }
+  body:has(#top:not([hidden])) { display: grid; grid-template-columns: calc(var(--pad) + var(--name) * 2.65 + clamp(44px, 4.4vw, 84px)) minmax(0, 1fr); align-items: start; }
+  [data-mast] #top { position: sticky; top: 0; }
+  [data-mast] .bar { height: auto; flex-direction: column; align-items: flex-start; gap: 28px; padding: 38px 0 38px var(--pad); }
+  [data-mast] .brand { font: 500 var(--name)/.8 var(--display); letter-spacing: -.075em; margin: 0 0 0 -.05em; padding: 0; }
+  [data-mast] #top nav { width: auto; margin: 0; } [data-mast] .navs { flex-direction: column; margin: 0; } [data-mast] .nav { padding: 4px 0; line-height: 18px; }
+  body:has(#top:not([hidden])) .page { max-width: 1500px; padding: 34px var(--pad) 90px 0; }
+  body:has(#top:not([hidden])) .page.full { height: 100dvh; min-height: 420px; padding-bottom: 24px; } [data-mast] .newp .ncols { min-height: 0; }
+  .dep { margin-top: 0; }
+  /* Disk: the four totals side by side, then the images over the full width */
+  .sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin: 30px 0 48px; } .srow.th { display: none; }
+  .srow { grid-template-columns: auto 1fr; gap: 6px 8px; align-items: baseline; align-content: start; } .srow > :first-child { color: var(--muted); } .srow > :nth-child(2) { text-align: left; color: var(--muted); }
+  .srow > :nth-child(3) { grid-column: 1 / -1; text-align: left; font-size: 24px; } .srow > :nth-child(3) small { font-size: 13px; } .srow > :nth-child(4) { grid-column: 1 / -1; text-align: left; } .srow > :nth-child(4)::after { content: ' reclaimable'; font: 13px var(--display); color: var(--muted); }
+  /* Settings in two columns */
+  .page:has(> .set) { display: grid; grid-template-columns: 1fr 1fr; gap: 44px clamp(48px, 6vw, 110px); align-content: start; } .page:has(> .set) > :is(h1, .by) { grid-column: 1 / -1; } .page > .set { margin: 0; align-items: flex-start; } .set > :last-child:not(:first-child) { flex: none; } .page:has(> .set) > .by { margin-top: 12px; }
 }
