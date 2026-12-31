@@ -26,6 +26,7 @@ const local = [
     s('redis', 'valkey/valkey:8-bookworm', 119, { cpu: 0.3, ram: 12, down: 5, up: 7, since: '2 d' }),
   ] },
   { name: 'jellyfin', services: [s('jellyfin', 'jellyfin/jellyfin:10.10', 1120, { update: true, cpu: 7.8, ram: 541, down: 34, up: 6210, ports: ['8096:8096'], since: '9 d' })] },
+  { name: 'linkding', services: [s('linkding', 'sissbruecker/linkding:latest', 0, { state: 'none', ports: ['9095:9090'] })] },
   { name: 'mealie', services: [s('mealie', 'ghcr.io/mealie-recipes/mealie:v2.8.0', 418, { state: 'stopped', since: '3 w', ports: ['9925:9000'] })] },
   { name: 'monitoring', services: [
     s('grafana', 'grafana/grafana:12.0', 722, { cpu: 0.5, ram: 127, down: 2, up: 3, ports: ['3300:3000'] }),

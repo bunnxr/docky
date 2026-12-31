@@ -50,7 +50,9 @@ async function act(verb, st, v) {
   if (st.self) return;
   const list = (v ? [v] : st.services).filter((x) => (verb === 'start' ? !isUp(x) : verb === 'delete' ? x.state !== 'none' : verb === 'stop' ? canStop(x) : canStop(x)));
   if (!list.length) return;
-  if (verb === 'start' && list.some((x) => x.state === 'none')) return deploy([{ st, svcs: v && st.services.length > 1 ? [v.name] : null }], 'start');
+  if (list.some((x) => x.busy)) return;
+  if (verb === 'start') return startHere(st, v);
+  delete st.run;
   if (verb === 'delete') {
     const files = st.host.local ? `<p>The folder <code>${DIR}/${esc(st.name)}</code> and its data stay where they are.</p>` : '';
     const ok = await ask({ title: v && st.services.length > 1 ? `Delete ${esc(st.name)} / ${esc(v.name)}?` : `Delete ${esc(st.name)}?`, body: `<p>This removes the ${list.length > 1 ? `${list.length} containers` : 'container'}. You can start ${list.length > 1 ? 'them' : 'it'} again later.</p>${files}`, cmd: command(verb, st, v), ok: 'Delete', danger: true });
@@ -200,12 +202,13 @@ function home() {
   };
   const group = (st) => {
     const vs = st.services;
-    if (vs.length === 1) return line(st, vs[0]);
+    const box = st.run ? runBox(st) : '';
+    if (vs.length === 1) return line(st, vs[0]) + box;
     const shut = S.shut.has(sid(st));
     const up = st.services.filter(isUp).length, busy = st.services.some((v) => v.busy);
     const s = busy ? 'busy' : st.services.some((v) => v.state === 'error') ? 'error' : up === st.services.length ? 'running' : up ? 'part' : st.services.every((v) => v.state === 'none') ? 'none' : 'stopped';
     const agg = shut && up ? ['cpu', 'ram', 'img', 'down', 'up'].map((m) => (m === 'img' ? `<span class="c n img">${mb(st.services.reduce((a, v) => a + v.size, 0))}</span>` : `<span class="c n" data-m="${m}" data-sum="${esc(sid(st))}"></span>`)).join('') : '<span class="gap"></span>';
-    return `<div class="row head" role="row" data-k="${esc(sid(st))}" data-s="${s}"><button class="name" role="cell" data-fold="${esc(sid(st))}" aria-expanded="${!shut}"><span>${esc(st.name)}</span>${flag(s)}${icon('chev')}</button><span class="c st" role="cell">${up === st.services.length ? `${up} running` : up ? `${up} of ${st.services.length} running` : st.services.every((v) => v.state === 'none') ? 'Not created' : `Stopped`}</span>${agg}${shut && up ? '<span></span>' : ''}${buttons(st, null, sid(st))}</div>${shut ? '' : vs.map((v) => line(st, v, true)).join('')}`;
+    return `<div class="row head" role="row" data-k="${esc(sid(st))}" data-s="${s}"><button class="name" role="cell" data-fold="${esc(sid(st))}" aria-expanded="${!shut}"><span>${esc(st.name)}</span>${flag(s)}${icon('chev')}</button><span class="c st" role="cell">${busy ? esc(st.services.find((v) => v.busy && v.busy !== 'Waiting')?.busy ?? 'Waiting') : up === st.services.length ? `${up} running` : up ? `${up} of ${st.services.length} running` : st.services.every((v) => v.state === 'none') ? 'Not created' : `Stopped`}</span>${agg}${shut && up ? '<span></span>' : ''}${buttons(st, null, sid(st))}</div>${shut ? '' : vs.map((v) => line(st, v, true) + (st.run?.only === v.name ? box : '')).join('')}${shut || !st.run?.only ? box : ''}`;
   };
   refresh = () => {
     const f = document.activeElement?.dataset, fk = f?.row ? [f.act, f.row] : f?.fold ? ['fold', f.fold] : null;
@@ -222,6 +225,7 @@ function home() {
       return title + (stacks().filter((st) => st.host === h).map(group).join('') || `<p class="empty" data-k="e ${esc(h.id)}">No containers here yet.</p>`);
     }).join('');
     patchList(table, `${hs.some((h) => h.online) ? `<div class="row th" role="row" data-k="th"><span role="columnheader">Name</span><span role="columnheader">Status</span><span class="n" role="columnheader">CPU</span><span class="n" role="columnheader">RAM</span><span class="n" role="columnheader">Image</span><span class="n" role="columnheader">Down</span><span class="n" role="columnheader">Up</span><span class="ports" role="columnheader">Ports</span><span></span></div>` : ''}${rows}`);
+    outEnd();
     paintLive();
     if (fk) (fk[0] === 'fold' ? $(`[data-fold="${fk[1]}"]`) : $(fk[0] ? `[data-act="${fk[0]}"][data-row="${fk[1]}"]:not([disabled])` : `[data-more][data-row="${fk[1]}"]`) ?? $(`[data-more][data-row="${fk[1]}"]`))?.focus({ preventScroll: true });
   };
@@ -296,7 +300,7 @@ function service(name, svcName, tab = 'logs') {
   const links = () => st.services.map((x) => `<a href="#/s/${name}/${x.name}/${tab}" class="${isUp(x) || x.busy || x.state === 'error' ? '' : 'off'}" ${x === v ? 'aria-current="page"' : ''}><span>${esc(x.name)}</span>${flag(dotState(x, st))}</a>`).join('');
   const nav = () => `${st.services.length > 1 ? `<div class="seg svcs" role="group" aria-label="Service">${links()}</div>` : ''}
     <div class="stabs"><nav class="tabs" aria-label="Service pages">${[['logs', 'Logs'], ['shell', 'Shell'], ['files', 'Files']].map(([k, t]) => `<a href="#/s/${name}/${v.name}/${k}" ${k === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav><dl class="mets"></dl></div>`;
-  main.innerHTML = `<div class="page full">${head}<div class="snav">${nav()}</div></div>`;
+  main.innerHTML = `<div class="page full">${head}<div class="snav">${nav()}</div><div class="srun"></div></div>`;
   let pane, was;
   const mount = () => {
     leave?.();
@@ -311,6 +315,7 @@ function service(name, svcName, tab = 'logs') {
     const f = document.activeElement?.dataset?.act;
     patch($('.sstat'), `${flag(dotState(v, st))}<span class="${v.state === 'error' || st.broken ? 'err' : ''}">${esc(status(v, st))}</span>`);
     if ($('.svcs')) patch($('.svcs'), links());
+    patch($('.srun'), st.run ? runBox(st) : ''); outEnd();
     const b = (verb, ic, t, dis, cls = '') => `<button class="btn sm ${cls}" data-act="${verb}" ${dis || v.busy ? 'disabled' : ''} >${icon(ic)}<span>${t}</span></button>`;
     patch($('.sacts'), st.self ? `<button class="btn sm" data-self aria-expanded="false">Restart or update</button>` : st.broken ? '' : `${canStop(v) ? b('stop', 'stop', 'Stop') : b('start', 'play', 'Start')}${b('restart', 'restart', 'Restart', !canStop(v))}${b('delete', 'trash', 'Delete', v.state === 'none', 'quiet')}`);
     if (f) $(`.sacts [data-act="${f}"]:not([disabled])`)?.focus();
@@ -376,9 +381,9 @@ function mountFiles(pane, st) {
     files[cur] = drafts[cur]; delete drafts[cur];
     if (kindOf(cur) === 'compose' && st.broken) { delete st.broken; refresh?.(); }
     drawTree(); state();
-    toast(`saved ${DIR}/${st.name}/${cur}`, st.self || !st.services.some(canStop) ? {} : kindOf(cur) === 'compose' ? { action: ['Start to apply', () => deploy([{ st, svcs: null }], 'start')] } : { action: ['Restart to apply', () => act('restart', st)] });
+    toast(`saved ${DIR}/${st.name}/${cur}`, st.self || !st.services.some(canStop) ? {} : kindOf(cur) === 'compose' ? { action: ['Start to apply', () => startHere(st)] } : { action: ['Restart to apply', () => act('restart', st)] });
   };
-  dep.onclick = () => deploy([{ st, svcs: null }], 'start');
+  dep.onclick = () => startHere(st);
   prob.onclick = () => ed.problems[0] && ed.goto(ed.problems[0].line);
   tree.onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) openFile(b.dataset.f, matchMedia('(hover: hover)').matches); };
   const nameOk = (old) => (d) => { const n = d.n.trim(); return !n ? 'Give it a name.' : /(^|\/)\.\.?(\/|$)|^\/|\/$|[^\w./ -]/.test(n) ? 'Use letters, numbers, dots, dashes and / for a folder.' : n !== old && n in files ? 'That file already exists.' : ''; };
@@ -437,7 +442,7 @@ function drawJob() {
     <ol class="dlist">${items.map((it, i) => `<li data-i="${i}" data-s="${it.state}" ${phase === 'order' && items.length > 1 ? 'draggable="true"' : ''}>
       <div class="dline">${phase === 'order' ? (items.length > 1 ? `<span class="grip" aria-hidden="true">${icon('grip')}</span>` : '') : `<span class="dst">${it.state === 'pull' || it.state === 'up' ? spin : it.state === 'done' ? icon('check') : it.state === 'failed' ? icon('x') : '<i class="dot none"></i>'}</span>`}
       <span class="dname">${esc(it.st.name)}</span><span class="dsvc">${it.svcs ? esc(it.svcs.join(', ')) : it.st.services.length > 1 ? `all ${it.st.services.length} services` : ''}</span>
-      ${phase === 'order' ? `<span class="dbtn">${items.length > 1 ? `<button class="ib" data-mv="-1" data-n="${it.st.name}" ${i ? '' : 'disabled'} aria-label="Move ${esc(it.st.name)} up">${icon('up')}</button><button class="ib" data-mv="1" data-n="${it.st.name}" ${i < items.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(it.st.name)} down">${icon('down')}</button><button class="ib" data-rm="${i}" aria-label="Leave out ${esc(it.st.name)}">${icon('x')}</button>` : ''}</span>` : `<span class="dsay">${say[it.state]}${it.time ? ` in ${it.time} s` : ''}</span>`}</div>
+      ${phase === 'order' ? `<span class="dbtn">${items.length > 1 ? `<button class="ib" data-mv="-1" data-n="${it.st.name}" ${i ? '' : 'disabled'} aria-label="Move ${esc(it.st.name)} up">${icon('up')}</button><button class="ib" data-mv="1" data-n="${it.st.name}" ${i < items.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(it.st.name)} down">${icon('down')}</button><button class="ib" data-rm="${i}" aria-label="Leave out ${esc(it.st.name)}">${icon('x')}</button>` : ''}</span>` : `<span class="dsay">${(it.state === 'pull' || it.state === 'up') && it.step ? esc(it.step) : say[it.state]}${it.time ? ` in ${it.time} s` : ''}</span>`}</div>
       ${phase !== 'order' && (it.state === 'pull' || it.state === 'up') ? `<div class="bar2"><i style="transform:scaleX(${it.p})"></i></div>` : ''}
       ${phase === 'order' ? `<pre class="cmd">${esc(cmdsOf(it).join('\n'))}</pre>` : it.state === 'wait' || it.state === 'skip' ? '' : `<details ${it.state === 'failed' || it.state === 'pull' || it.state === 'up' ? 'open' : ''}><summary>${it.state === 'done' ? 'Show output' : 'Output'}</summary><pre class="out">${outHtml(it)}</pre></details>`}
       ${phase === 'end' && it.state === 'failed' ? `<div class="rowbtns"><a class="btn sm" href="#/s/${it.st.name}/${it.st.services[0].name}/files">Open files</a><button class="btn sm" data-again="${i}">Try again</button></div>` : ''}</li>`).join('')}</ol>
@@ -459,41 +464,98 @@ function drawJob() {
   });
 }
 const outHtml = (it) => it.log.map((l) => (l.startsWith('$') ? `<b>${esc(l)}</b>` : /error|denied|not found/i.test(l) ? `<span class="err">${esc(l)}</span>` : esc(l))).join('\n');
+// Does the work for one stack and reports every step: into the output, into it.step and into each row's status
+async function work(it, kind, cmds, show) {
+  const { st } = it, vs = st.services.filter((v) => !it.svcs || it.svcs.includes(v.name));
+  const todo = kind === 'start' ? vs.filter((v) => !isUp(v)) : vs, need = kind === 'start' ? vs.filter((v) => v.state === 'none') : vs;
+  const off = kind === 'update' ? vs.filter((v) => !isUp(v)).map((v) => [v, v.state]) : [];
+  const fresh = st.services.every((v) => v.state === 'none'), part = need.length ? 0.75 : 0, keys = {};
+  const log = (t, k) => { if (k in keys) it.log[keys[k]] = t; else { if (k) keys[k] = it.log.length; it.log.push(t); } };
+  const tick = async (ms) => { show(); await wait(ms); if (it.cancel) throw new Error('canceled'); };
+  const say = (step, v, short) => { it.step = step; if (v) v.busy = short; };
+  it.log = []; it.p = 0; it.state = need.length ? 'pull' : 'up';
+  todo.forEach((v) => (v.busy = 'Waiting'));
+  try {
+    log(`$ ${cmds[0]}`);
+    for (const [k, v] of need.entries()) {
+      const size = v.size || 380, key = `pull ${v.name}`;
+      say(`Looking for the ${v.name} image`, v, 'Looking up'); log(` ${v.name} Pulling  ${v.image}`, key); await tick(320);
+      if (st.failDeploy && !k) {
+        log(` ${v.name} Error`, key); log(`Error response from daemon: manifest for ${v.image} not found: manifest unknown`);
+        it.step = `The ${v.name} image was not found`; return false;
+      }
+      for (let n = 1; n <= 10; n++) {
+        const got = Math.round((size * n) / 10);
+        say(`Fetching ${v.name}, ${got} of ${size} MB`, v, `Fetching ${n * 10} %`); log(` ${v.name} Downloading  ${got} of ${size} MB`, key);
+        it.p = ((k + n / 12) / need.length) * part; await tick(70 + Math.random() * 90);
+      }
+      say(`Unpacking ${v.name}`, v, 'Unpacking'); log(` ${v.name} Extracting`, key); await tick(380);
+      log(` ${v.name} Pulled`, key); v.busy = 'Waiting'; it.p = ((k + 1) / need.length) * part;
+    }
+    it.state = 'up';
+    if (cmds[1]) log(`$ ${cmds[1]}`);
+    if (fresh) { say('Creating the network'); log(` Network ${st.name}_default  Creating`, 'net'); await tick(200); log(` Network ${st.name}_default  Created`, 'net'); }
+    for (const v of vs) if (!todo.includes(v)) log(` Container ${cname(st, v)}  Running`);
+    if (need.length) for (const v of need) {
+      const n = cname(st, v), again = v.state !== 'none';
+      say(`${again ? 'Replacing' : 'Creating'} ${v.name}`, v, again ? 'Replacing' : 'Creating'); log(` Container ${n}  ${again ? 'Recreate' : 'Creating'}`, n); await tick(160);
+      log(` Container ${n}  ${again ? 'Recreated' : 'Created'}`, n); v.busy = 'Waiting';
+    }
+    for (const [k, v] of todo.entries()) {
+      const n = cname(st, v);
+      if (off.some(([x]) => x === v)) continue;
+      say(`Starting ${v.name}`, v, 'Starting'); log(` Container ${n}  Starting`, `up ${n}`); await tick(420);
+      log(` Container ${n}  Started`, `up ${n}`);
+      delete v.busy; v.size ||= 380; v.ram ??= 90; v.cpu ??= 0.4; v.since = 'now'; v.state = st.name === 'vaultwarden' ? 'error' : 'running';
+      it.p = part + ((k + 1) / todo.length) * (1 - part); await tick(120);
+      if (v.state === 'error') { log(` Container ${n}  Error: exited (1)`, `up ${n}`); it.step = `${v.name} started and stopped again`; it.crash = v.name; return false; }
+    }
+    if (need.length) vs.forEach((v) => delete v.update);
+    for (const [v, was] of off) v.state = was;
+    it.p = 1; it.step = 'Started';
+    return true;
+  } catch (e) {
+    if (e.message !== 'canceled') throw e;
+    log('Canceled'); it.step = 'Canceled'; return false;
+  } finally { vs.forEach((v) => delete v.busy); }
+}
+// Start from a row or an app's page: you stay there and the output opens under it
+async function startHere(st, v) {
+  if (st.self || st.run?.state === 'pull' || st.run?.state === 'up') return;
+  const it = { st, only: v?.name, svcs: v && st.services.length > 1 ? [v.name] : null, log: [], p: 0 };
+  st.run = it;
+  const made = (v ? [v] : st.services).every((x) => x.state !== 'none');
+  const ok = await work(it, 'start', [made ? command('start', st, v) : cmdsOf(it, 'start')[0]], () => refresh?.());
+  it.state = ok ? 'done' : 'failed';
+  refresh?.();
+  if (ok) { await wait(2200); if (st.run === it) { delete st.run; refresh?.(); } }
+}
+// The output box under a row
+const runBox = (st) => {
+  const it = st.run, live = it.state === 'pull' || it.state === 'up', b = (k, t) => `<button class="link" data-rx="${k}" data-id="${esc(sid(st))}">${t}</button>`;
+  return `<div class="runbox" data-k="run ${esc(sid(st))}" data-s="${it.state}"><div class="rhead"><span role="status">${esc(it.step ?? '')}</span>${live ? b('cancel', 'Cancel') : it.state === 'failed' ? `${it.crash ? b('logs', 'Open logs') : st.host.local ? b('files', 'Open files') : ''}${b('again', 'Try again')}${b('close', 'Close')}` : ''}</div>
+    ${live ? `<div class="bar2"><i style="transform:scaleX(${it.p.toFixed(3)})"></i></div>` : ''}<pre class="out">${outHtml(it)}</pre></div>`;
+};
+const outEnd = () => $$('.runbox .out').forEach((o) => (o.scrollTop = o.scrollHeight));
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-rx]'), st = b && findStack(b.dataset.id), it = st?.run;
+  if (!it) return;
+  const k = b.dataset.rx, v = st.services.find((x) => x.name === (it.crash ?? it.only)) ?? st.services[0];
+  if (k === 'cancel') { it.cancel = true; return; }
+  delete st.run;
+  if (k === 'again') return startHere(st, st.services.find((x) => x.name === it.only));
+  refresh?.();
+  if (k !== 'close') go(`/s/${sid(st)}/${v.name}/${k}`);
+});
 async function runJob() {
   const j = job;
   if (!j || j.phase !== 'order') return;
   j.phase = 'run';
-  const upd = (it, line) => {
-    if (line) it.log.push(line);
-    const li = $(`.dlist li[data-i="${j.items.indexOf(it)}"]`);
-    if (!li || job !== j) return;
-    const o = $('.out', li); if (o) { o.innerHTML = outHtml(it); o.scrollTop = o.scrollHeight; }
-    const b = $('.bar2 i', li); if (b) b.style.transform = `scaleX(${it.p})`;
-  };
-  const draw = () => { if (job === j) drawJob(); };
+  const draw = () => { if (job === j) drawJob(); refresh?.(); };
   for (const it of j.items) {
     if (j.halt) { it.state = 'skip'; continue; }
-    const t0 = Date.now(), vs = it.st.services.filter((v) => !it.svcs || it.svcs.includes(v.name)), cmds = cmdsOf(it), off = j.kind === 'update' ? vs.filter((v) => !isUp(v)).map((v) => [v, v.state]) : [];
-    const pull = j.kind !== 'start' || vs.some((v) => v.state === 'none');
-    it.state = pull ? 'pull' : 'up';
-    draw();
-    let failed = false;
-    if (pull) {
-      upd(it, `$ ${cmds[0]}`);
-      for (const [k, v] of vs.entries()) {
-        await wait(260); upd(it, ` ${v.name} Pulling`);
-        if (it.st.failDeploy && k === 0) { await wait(700); upd(it, ` ${v.name} Error`); upd(it, `Error response from daemon: manifest for ${v.image} not found: manifest unknown`); failed = true; break; }
-        for (let s = 1; s <= 4; s++) { await wait(110 + Math.random() * 160); it.p = ((k + s / 4) / vs.length) * 0.75; upd(it); }
-        upd(it, ` ${v.name} Pulled`);
-      }
-    }
-    if (!failed) {
-      it.state = 'up'; draw(); if (cmds[1] || !pull) upd(it, `$ ${cmds.at(-1)}`);
-      for (const [k, v] of vs.entries()) { const n = cname(it.st, v); if (j.kind === 'start' && isUp(v)) { upd(it, ` Container ${n}  Running`); it.p = 1; continue; } upd(it, ` Container ${n}  ${j.kind === 'start' ? 'Starting' : 'Recreate'}`); await wait(280); upd(it, ` Container ${n}  Started`); it.p = 0.75 + ((k + 1) / vs.length) * 0.25; upd(it); v.size ||= 380; v.state = it.st.name === 'vaultwarden' ? 'error' : 'running'; v.since = 'now'; v.ram ??= 90; v.cpu ??= 0.4; }
-      await wait(200);
-    }
-    if (pull && !failed) { vs.forEach((v) => delete v.update); for (const [v, s] of off) v.state = s; }
-    it.state = failed ? 'failed' : 'done';
+    const t0 = Date.now(), ok = await work(it, j.kind, cmdsOf(it, j.kind), draw);
+    it.state = ok ? 'done' : 'failed';
     it.time = ((Date.now() - t0) / 1000).toFixed(1);
     draw();
   }
@@ -573,7 +635,8 @@ function newPage() {
     homeHost().stacks.push(st); st.host = homeHost(); homeHost().stacks.sort((a, b) => a.name.localeCompare(b.name));
     toast(`saved ${composePath(st)}`);
     N.run = ''; N.blank = BLANK;
-    start ? deploy([{ st, svcs: null }], 'start') : go(`/s/${n}/${st.services[0].name}/files`);
+    go(`/s/${n}/${st.services[0].name}/${start ? 'logs' : 'files'}`);
+    if (start) startHere(st);
   };
   $('[data-mk]').onclick = () => create(false);
   $('[data-mkgo]').onclick = () => create(true);

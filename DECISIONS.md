@@ -47,6 +47,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31 (user): New opens on a blank compose file**, with "From docker run" second.
 - **2026-12-31 (user): Update indicator beside the machine picker**, checked once a day at 03:00 IST. Its menu updates all apps with one click, or only the ticked ones. Never by itself. Asks the registry for the digest, so nothing is downloaded.
 - **2026-12-31 (user): No green dots.** Only yellow and red show, to the right of the name; inactive ones are greyer.
+- **2026-12-31 (user): Start shows what is happening**: fetching the image, unpacking, creating, starting. In the row and in an output box under it, not on another page, so you keep your place.
 - **2026-12-31 (user): Smooth and seamless, without losing speed.** Short movements on opacity and transform only, nothing waits for an animation, and nothing is redrawn that did not change.
 
 ## Safety
