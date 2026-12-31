@@ -59,6 +59,7 @@
 - Hosts page says agents are coming soon.
 - Undo for updates and for compose files (mock-up and plan). The Docker side was tried with a local registry and busybox 1.36 and 1.37, then removed.
 - Hosts page shows cores, RAM and disk size.
+- "@bunnxr" in ASCII lettering, camouflaged grey.
 - Smoother: pages cross-fade, rows and tabs update in place, logs slide, scroll position kept. Rules in ARCHITECTURE.md section 16.
 
 ### 2026-12-31: explaining errors, planned
