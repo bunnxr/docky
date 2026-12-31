@@ -40,4 +40,5 @@
 - No screens yet for: file changed on disk, binary or oversized files, loading older log lines.
 - After the user's review: logo, search and status filter removed; all machines in one list with a machine picker. Checked by clicking through it, also with the same stack name on two machines.
 - Start and Stop buttons at the top removed, with their menus.
-- Shell without border or box, like the logs.
+- Shell and editor without border or box, like the logs.
+- New: blank compose first, then from docker run.

@@ -495,7 +495,8 @@ Usage { count, active, size, reclaimable }
 - Look: `#242424`, Space Grotesk and Roboto Mono (self-hosted, latin only, preloaded), white accent, skull favicon from the portfolio. The approved mock-up decides the details.
 - Lazy chunks: editor (CodeMirror, yaml, validator), terminal (xterm). Load them on hover or focus of the tab, so opening feels instant.
 - Logs draw only the visible lines. Level colours come from JSON fields (`level`, `severity`, `lvl`) or words near the start of the line; otherwise no colour. Colour is never the only sign.
-- The shell sits straight on the page like the logs: no border, no box, no own background. The xterm theme background is `#242424`.
+- New: "Blank compose" is the first option and the one that opens, "From docker run" is second.
+- The shell, the editor and the `docker run` box sit straight on the page like the logs: no border, no box, no own background. The xterm and CodeMirror themes use `#242424`.
 - Every destructive action asks first and names what goes.
 - Works on a phone, by keyboard, and with `prefers-reduced-motion`.
 - Development: `vite` proxies `/api` (with `ws: true`) to `localhost:5005`. Keep the `Host` header unchanged (`changeOrigin: false`), or the origin check fails.

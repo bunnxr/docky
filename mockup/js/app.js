@@ -461,10 +461,10 @@ const SAMPLE = `docker run -d --rm \\
   -v /mnt/music:/music:ro \\
   --memory 512m \\
   deluan/navidrome:latest`;
-const N = { mode: 'run', run: SAMPLE, blank: BLANK, name: '', typed: false };
+const N = { mode: 'blank', run: SAMPLE, blank: BLANK, name: '', typed: false };
 function newPage() {
   document.title = 'New - Docky';
-  main.innerHTML = `<div class="page full newp"><div class="nhead"><h1>New</h1><div class="seg" role="group" aria-label="Start from"><button data-mode="run">From docker run</button><button data-mode="blank">Blank compose</button></div></div>
+  main.innerHTML = `<div class="page full newp"><div class="nhead"><h1>New</h1><div class="seg" role="group" aria-label="Start from"><button data-mode="blank">Blank compose</button><button data-mode="run">From docker run</button></div></div>
     <div class="ncols"><div class="nleft"><label class="cap" for="run">docker run command</label><textarea id="run" class="paste" spellcheck="false" autocapitalize="off" placeholder="Paste a docker run command"></textarea></div>
     <div class="nright"><span class="cap">compose.yml</span><div class="edhost"></div></div></div><div class="warns" role="status"></div>
     <div class="edfoot"><label class="folder"><span>${DIR}/</span><input aria-label="Folder name" data-name placeholder="name" autocomplete="off" spellcheck="false"><span>/compose.yml</span></label><button class="problem" data-prob></button><button class="btn sm" data-mk>Create</button><button class="btn primary sm" data-mkgo>Create and start</button></div></div>`;
