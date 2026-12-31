@@ -52,6 +52,7 @@
 - "Made by @bunnxr" at the end of Settings.
 - Blue dot removed from the update indicator.
 - "All machines" is one mixed list by name, without machine headings.
+- Inactive apps show which machine they are on.
 - Smoother: pages cross-fade, rows and tabs update in place, logs slide, scroll position kept. Rules in ARCHITECTURE.md section 16.
 
 ### 2026-12-31: explaining errors, planned
