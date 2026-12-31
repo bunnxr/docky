@@ -29,6 +29,61 @@ const paths = {
 export const icon = (name) => `<svg class="i i-${name}" viewBox="0 0 24 24" aria-hidden="true">${paths[name]}</svg>`;
 export const spin = '<i class="spin" aria-hidden="true"></i>';
 
+// ---- smooth changes ----
+export const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const isLive = (a, b) => a.dataset?.m && a.dataset.m === b.dataset?.m && a.dataset.id === b.dataset.id && a.dataset.sum === b.dataset.sum;
+// Changes `from` into `to` and touches only what differs, so focus, hover and running transitions survive.
+// Children with data-k are matched by that key, the others by position.
+function morph(from, to) {
+  if (from.nodeName !== to.nodeName || from.nodeType !== to.nodeType) return from.replaceWith(to);
+  if (from.nodeType !== 1) { if (from.data !== to.data) from.data = to.data; return; }
+  if (isLive(from, to)) return; // the live numbers fill these
+  for (const { name } of [...from.attributes]) if (!to.hasAttribute(name)) from.removeAttribute(name);
+  for (const { name, value } of to.attributes) if (from.getAttribute(name) !== value) from.setAttribute(name, value);
+  delete from._h;
+  morphKids(from, to);
+}
+function morphKids(from, to) {
+  const kids = [...to.childNodes], keys = new Set(kids.map((n) => n.dataset?.k).filter(Boolean)), old = new Map();
+  for (const n of [...from.children]) if (n.dataset.k) keys.has(n.dataset.k) ? old.set(n.dataset.k, n) : n.remove();
+  let at = from.firstChild;
+  for (const n of kids) {
+    const k = n.dataset?.k, hit = k ? old.get(k) : at && !at.dataset?.k ? at : null;
+    if (!hit) { from.insertBefore(n, at); continue; }
+    if (hit === at) at = at.nextSibling; else from.insertBefore(hit, at);
+    morph(hit, n);
+  }
+  while (at) { const n = at; at = at.nextSibling; n.remove(); }
+}
+export function patch(el, html) {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  morphKids(el, t.content);
+}
+// Like patch, for a list: rows that moved slide to their new place, new ones fade in.
+export function patchList(el, html) {
+  const place = () => new Map([...el.children].map((n) => [n.dataset.k, n.getBoundingClientRect().top]));
+  if (calm.matches || !el.children.length) return patch(el, html);
+  const was = place();
+  patch(el, html);
+  const kids = [...el.children];
+  if (kids.length === was.size && kids.every((n) => was.has(n.dataset.k))) return;
+  const now = place();
+  for (const n of kids) {
+    const a = was.get(n.dataset.k), b = now.get(n.dataset.k);
+    if (b > innerHeight && !(a < innerHeight)) continue;
+    if (a === undefined) n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+    else if (Math.abs(a - b) > 1) n.animate([{ transform: `translateY(${a - b}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  }
+}
+// Cross-fade from one page to the next. The change itself is done at once.
+export function swap(change) {
+  if (!document.startViewTransition || calm.matches || document.hidden) return void change();
+  document.startViewTransition(change).ready.catch(() => {});
+}
+// Fade something out, then remove it
+const fadeOut = (el) => { if (calm.matches) return el.remove(); el.inert = true; el.classList.add('out'); setTimeout(() => el.remove(), 110); };
+
 // ---- numbers ----
 const u = (v, unit) => `${v}<small>${unit}</small>`;
 export const mb = (v) => (v < 0.1 ? u('20', 'KB') : v >= 1000 ? u((v / 1000).toFixed(v >= 10000 ? 1 : 2), 'GB') : u(Math.round(v), 'MB'));
@@ -74,7 +129,7 @@ export function ask({ title, body = '', cmd, ok = 'OK', danger, okDisabled, wide
   ($('input:not([type=checkbox]),textarea', d) ?? $(danger ? '[data-no]' : '[data-yes]', d)).focus();
   onOpen?.(d);
   return new Promise((resolve) => {
-    const close = (v) => { d.remove(); resolve(v); };
+    const close = (v) => { fadeOut(d); resolve(v); };
     $('[data-no]', d).onclick = () => close(null);
     d.addEventListener('cancel', () => close(null));
     d.addEventListener('pointerdown', (e) => { if (e.target === d) close(null); });
@@ -111,7 +166,7 @@ export function pop(anchor, build, { cls = '', align = 'start', onClose } = {}) 
   const close = (focus) => {
     if (openPop?.el !== el) return;
     openPop = null;
-    el.remove();
+    fadeOut(el);
     anchor.setAttribute('aria-expanded', 'false');
     removeEventListener('pointerdown', out, true);
     removeEventListener('keydown', key, true);

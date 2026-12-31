@@ -42,3 +42,4 @@
 - Start and Stop buttons at the top removed, with their menus.
 - Shell and editor without border or box, like the logs.
 - New: blank compose first, then from docker run.
+- Smoother: pages cross-fade, rows and tabs update in place, logs slide, scroll position kept. Rules in ARCHITECTURE.md section 16.

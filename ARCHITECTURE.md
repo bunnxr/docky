@@ -497,6 +497,13 @@ Usage { count, active, size, reclaimable }
 - Logs draw only the visible lines. Level colours come from JSON fields (`level`, `severity`, `lvl`) or words near the start of the line; otherwise no colour. Colour is never the only sign.
 - New: "Blank compose" is the first option and the one that opens, "From docker run" is second.
 - The shell, the editor and the `docker run` box sit straight on the page like the logs: no border, no box, no own background. The xterm and CodeMirror themes use `#242424`.
+- Smooth changes, all in the browser and only on opacity or transform:
+  - The top bar never redraws. Pages cross-fade in 140 ms (View Transitions), and clicks work during it. Browsers without it switch at once.
+  - Another tab or service of the open stack keeps the page and swaps only the pane.
+  - A changed container updates its own row in place (keyed lists). Rows that move slide, new rows fade in, menus and dialogs fade out.
+  - New log lines slide the list up. When lines come faster than about 5 a second, add them once per frame without the slide.
+  - Going back to the list restores the scroll position. The scrollbar's space is always reserved, so pages do not shift sideways.
+  - A page that was open before shows its last data at once and updates behind it (Disk included). A spinner is only for the very first time.
 - Every destructive action asks first and names what goes.
 - Works on a phone, by keyboard, and with `prefers-reduced-motion`.
 - Development: `vite` proxies `/api` (with `ws: true`) to `localhost:5005`. Keep the `Host` header unchanged (`changeOrigin: false`), or the origin check fails.
@@ -523,6 +530,8 @@ Measured by the tester on the release image, amd64, 50 containers of which 30 ru
 | Terminal chunk | <= 100 KB gzip | network log |
 | Container started outside Docky appears | <= 300 ms | `docker start` to DOM change |
 | Logs, first 500 lines | <= 300 ms | click to paint |
+| Page or tab switch, menu, fold | first new frame <= 100 ms with 4x CPU slowdown | performance trace |
+| Rows redrawn when one container changes | 0, the row updates in place | mutation observer |
 | Logs at 1,000 lines a second | no main-thread task over 100 ms | performance trace |
 
 ## 18. Build and release

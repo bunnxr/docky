@@ -1,4 +1,4 @@
-import { $, $$, esc, icon } from './ui.js';
+import { $, $$, esc, icon, calm } from './ui.js';
 import { logSource } from './data.js';
 import { jsonHtml } from './editor.js';
 
@@ -21,8 +21,8 @@ export function mountLogs(host, stack, svc) {
       <span class="count" data-count></span>
       <button class="btn sm" data-pause ${running ? '' : 'disabled'}>${icon('pause')}<span>Pause</span></button>
     </div>
-    <div class="logwrap"><div class="logs" tabindex="0" role="log" aria-live="off" aria-label="Logs of ${esc(svc.name)}"></div><button class="btn primary sm jump" hidden></button></div>`;
-  const box = $('.logs', host), jump = $('.jump', host), count = $('[data-count]', host), pauseBtn = $('[data-pause]', host);
+    <div class="logwrap"><div class="logs" tabindex="0" role="log" aria-live="off" aria-label="Logs of ${esc(svc.name)}"><div class="lines"></div></div><button class="btn primary sm jump" hidden></button></div>`;
+  const box = $('.logs', host), lines = $('.lines', host), jump = $('.jump', host), count = $('[data-count]', host), pauseBtn = $('[data-pause]', host);
   const next = logSource(stack, svc);
   let q = '', level = '', paused = false, follow = true, held = [], unseen = 0, timer = 0;
 
@@ -66,11 +66,16 @@ export function mountLogs(host, stack, svc) {
       const open = e.currentTarget.getAttribute('aria-expanded') === 'false';
       e.currentTarget.setAttribute('aria-expanded', open);
       $('pre', el)?.remove();
-      if (open) { const p = document.createElement('pre'); p.innerHTML = jsonHtml(JSON.stringify(j, null, 2)); el.append(p); if (el === box.lastElementChild) stick(); }
+      if (open) { const p = document.createElement('pre'); p.innerHTML = jsonHtml(JSON.stringify(j, null, 2)); el.append(p); if (el === lines.lastElementChild) stick(); }
     };
     return el;
   };
   const stick = () => { if (follow) box.scrollTop = box.scrollHeight; };
+  // the lines slide up to make room, instead of jumping
+  const glide = () => {
+    const h = lines.lastElementChild.offsetHeight;
+    if (h && !calm.matches) lines.animate([{ transform: `translateY(${h}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  };
   const label = () => {
     const k = paused ? held.length : unseen;
     jump.hidden = follow && !paused;
@@ -79,16 +84,16 @@ export function mountLogs(host, stack, svc) {
   const tally = () => { count.textContent = q || level ? `${$$('.log:not([hidden])', box).length} lines` : ''; };
   const add = (e) => {
     const el = row(e);
-    if (!show(el)) { box.append(el); return; }
+    if (!show(el)) { lines.append(el); return; }
     if (follow) el.classList.add('new'); else unseen++;
-    box.append(el);
-    while (box.children.length > MAX) box.firstChild.remove();
+    lines.append(el);
+    while (lines.children.length > MAX) lines.firstChild.remove();
   };
 
   let t = Date.now() - 1000 * 60 * 4;
   const back = [];
   for (let i = 0; i < 90; i++) { t += Math.random() * 5000; back.push({ ...next(), t: new Date(Math.min(t, Date.now())) }); }
-  const f = document.createDocumentFragment(); back.forEach((e) => f.append(row(e))); box.append(f);
+  const f = document.createDocumentFragment(); back.forEach((e) => f.append(row(e))); lines.append(f);
   box.scrollTop = box.scrollHeight;
 
   const setPaused = (v) => {
@@ -105,7 +110,7 @@ export function mountLogs(host, stack, svc) {
     follow = end; if (end) unseen = 0;
     label();
   }, { passive: true });
-  const refilter = () => { for (const el of box.children) show(el); tally(); stick(); };
+  const refilter = () => { for (const el of lines.children) show(el); tally(); stick(); };
   $('[data-search]', host).oninput = (e) => { q = e.target.value.trim().toLowerCase(); refilter(); };
   $$('[data-lv]', host).forEach((b) => (b.onclick = () => {
     level = b.dataset.lv;
@@ -115,7 +120,7 @@ export function mountLogs(host, stack, svc) {
 
   const tick = () => {
     const e = { ...next(), t: new Date() };
-    if (paused) held.push(e); else { add(e); stick(); if (q || level) tally(); }
+    if (paused) held.push(e); else { add(e); stick(); if (follow) glide(); if (q || level) tally(); }
     if (!follow || paused) label();
     timer = setTimeout(tick, 350 + Math.random() * 1500);
   };

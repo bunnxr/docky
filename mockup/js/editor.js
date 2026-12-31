@@ -140,18 +140,31 @@ export function createEditor(host, { text = '', kind = 'compose', onChange, onSa
   let problems = [], options = [], sel = 0, from = 0, escaped = false, cur = -1;
   ta.value = text;
 
+  // swaps only the lines between the first and the last difference
+  const redraw = (el, next) => {
+    const old = el._lines ?? [];
+    let a = 0, z = 0;
+    while (a < old.length && a < next.length && old[a] === next[a]) a++;
+    while (z < old.length - a && z < next.length - a && old.at(-1 - z) === next.at(-1 - z)) z++;
+    for (let i = a; i < old.length - z; i++) el.children[a].remove();
+    const mid = next.slice(a, next.length - z).join('');
+    if (mid) el.children[a] ? el.children[a].insertAdjacentHTML('beforebegin', mid) : el.insertAdjacentHTML('beforeend', mid);
+    el._lines = next;
+  };
   const paint = () => {
     const v = ta.value, lines = v.split('\n');
     problems = kind === 'compose' ? lint(v) : kind === 'json' ? jsonProblems(v) : [];
     const byLine = new Map();
     for (const p of problems) if (!byLine.has(p.line)) byLine.set(p.line, p);
     const st = {};
-    pre.innerHTML = lines.map((l, i) => {
+    const html = lines.map((l, i) => {
       const html = kind === 'json' ? jsonHtml(l) : kind === 'conf' ? confLine(l) : yamlLine(l, st);
       const p = byLine.get(i);
       return `<div class="ln${p ? ' bad' : ''}">${p ? `<i style="left:${p.from}ch;width:${Math.max(1, p.to - p.from)}ch"></i>` : ''}${html || ' '}${p ? `<b>${esc(p.msg)}</b>` : ''}</div>`;
-    }).join('');
-    gut.innerHTML = lines.map((_, i) => `<div class="${byLine.has(i) ? 'bad' : ''}">${i + 1}</div>`).join('');
+    });
+    redraw(pre, html);
+    redraw(gut, lines.map((_, i) => `<div class="${byLine.has(i) ? 'bad' : ''}">${i + 1}</div>`));
+    pre.querySelector('.on')?.classList.remove('on'); gut.querySelector('.on')?.classList.remove('on');
     cur = -1;
     active();
     onChange?.({ text: v, problems });

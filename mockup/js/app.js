@@ -1,4 +1,4 @@
-import { $, $$, esc, wait, icon, spin, mb, rate, pct, plain, toast, ask, pop, closePop, menu } from './ui.js';
+import { $, $$, esc, wait, icon, spin, mb, rate, pct, plain, toast, ask, pop, closePop, menu, patch, patchList, swap } from './ui.js';
 import { hosts, DIR, unusedImages, disk, filesOf } from './data.js';
 import { createEditor, kindOf } from './editor.js';
 import { convert } from './convert.js';
@@ -113,6 +113,7 @@ function rowMenu(btn, st, v) {
 
 // ---------------------------------------------------------------- top bar
 function header(route) {
+  if (!top.hidden) { for (const a of $$('.nav', top)) a.hash === `#/${route}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); return; }
   top.hidden = false;
   const link = (r, t) => `<a class="nav" href="#/${r}" ${route === r ? 'aria-current="page"' : ''}>${t}</a>`;
   top.innerHTML = `<div class="bar">
@@ -142,7 +143,7 @@ function home() {
   main.innerHTML = `<div class="page"><h1 class="sr">Containers</h1>
     <div class="tools home">${hostBtn(S.show)}<button class="link" data-all></button></div>
     <div class="table" role="table" aria-label="Containers"></div></div>`;
-  $('.hostbtn', main).onclick = (e) => hostMenu(e.currentTarget, S.show, true, (id) => { S.show = id; keep(); render(); });
+  $('.hostbtn', main).onclick = (e) => hostMenu(e.currentTarget, S.show, true, (id) => { S.show = id; keep(); patch($('.tools.home'), `${hostBtn(id)}<button class="link" data-all></button>`); refresh(); });
   const table = $('.table');
 
   const ports = (v, st) => {
@@ -164,8 +165,8 @@ function home() {
   };
   const line = (st, v, sub) => {
     const key = `${sid(st)}/${v.name}`, s = dotState(v, st);
-    if (st.broken) return `<div class="row" role="row" data-s="error"><a class="name" role="cell" href="#/s/${key}/files">${dot('error')}<span>${esc(st.name)}</span></a><span class="c st err" role="cell">Compose file invalid</span><span class="why" role="cell">Line ${st.broken.line}: ${esc(st.broken.msg)} <a href="#/s/${key}/files">Fix it</a></span>${buttons(st, v, key)}</div>`;
-    return `<div class="row ${sub ? 'sub' : ''}" role="row" data-s="${s}"><a class="name" role="cell" href="#/s/${key}/logs">${dot(s)}<span>${esc(sub ? v.name : st.name)}</span>${st.self ? '<em>this app</em>' : ''}</a><span class="c st ${v.state === 'error' ? 'err' : ''}" role="cell">${esc(status(v, st))}</span>${metrics(v, key)}<span class="c ports" role="cell">${ports(v, st)}</span>${buttons(st, v, key)}</div>`;
+    if (st.broken) return `<div class="row" role="row" data-k="${esc(key)}" data-s="error"><a class="name" role="cell" href="#/s/${key}/files">${dot('error')}<span>${esc(st.name)}</span></a><span class="c st err" role="cell">Compose file invalid</span><span class="why" role="cell">Line ${st.broken.line}: ${esc(st.broken.msg)} <a href="#/s/${key}/files">Fix it</a></span>${buttons(st, v, key)}</div>`;
+    return `<div class="row ${sub ? 'sub' : ''}" role="row" data-k="${esc(key)}" data-s="${s}"><a class="name" role="cell" href="#/s/${key}/logs">${dot(s)}<span>${esc(sub ? v.name : st.name)}</span>${st.self ? '<em>this app</em>' : ''}</a><span class="c st ${v.state === 'error' ? 'err' : ''}" role="cell">${esc(status(v, st))}</span>${metrics(v, key)}<span class="c ports" role="cell">${ports(v, st)}</span>${buttons(st, v, key)}</div>`;
   };
   const group = (st) => {
     const vs = st.services;
@@ -174,7 +175,7 @@ function home() {
     const up = st.services.filter(isUp).length, busy = st.services.some((v) => v.busy);
     const s = busy ? 'busy' : st.services.some((v) => v.state === 'error') ? 'error' : up === st.services.length ? 'running' : up ? 'part' : st.services.every((v) => v.state === 'none') ? 'none' : 'stopped';
     const agg = shut && up ? ['cpu', 'ram', 'img', 'down', 'up'].map((m) => (m === 'img' ? `<span class="c n img">${mb(st.services.reduce((a, v) => a + v.size, 0))}</span>` : `<span class="c n" data-m="${m}" data-sum="${esc(sid(st))}"></span>`)).join('') : '<span class="gap"></span>';
-    return `<div class="row head" role="row" data-s="${s}"><button class="name" role="cell" data-fold="${esc(sid(st))}" aria-expanded="${!shut}">${dot(s)}<span>${esc(st.name)}</span>${icon('chev')}</button><span class="c st" role="cell">${up === st.services.length ? `${up} running` : up ? `${up} of ${st.services.length} running` : st.services.every((v) => v.state === 'none') ? 'Not created' : `Stopped`}</span>${agg}${shut && up ? '<span></span>' : ''}${buttons(st, null, sid(st))}</div>${shut ? '' : vs.map((v) => line(st, v, true)).join('')}`;
+    return `<div class="row head" role="row" data-k="${esc(sid(st))}" data-s="${s}"><button class="name" role="cell" data-fold="${esc(sid(st))}" aria-expanded="${!shut}">${dot(s)}<span>${esc(st.name)}</span>${icon('chev')}</button><span class="c st" role="cell">${up === st.services.length ? `${up} running` : up ? `${up} of ${st.services.length} running` : st.services.every((v) => v.state === 'none') ? 'Not created' : `Stopped`}</span>${agg}${shut && up ? '<span></span>' : ''}${buttons(st, null, sid(st))}</div>${shut ? '' : vs.map((v) => line(st, v, true)).join('')}`;
   };
   refresh = () => {
     const f = document.activeElement?.dataset, fk = f?.row ? [f.act, f.row] : f?.fold ? ['fold', f.fold] : null;
@@ -185,11 +186,11 @@ function home() {
     $('[data-all]').onclick = () => { multi.forEach((x) => (allShut ? S.shut.delete(sid(x)) : S.shut.add(sid(x)))); refresh(); };
     const hs = shown();
     const rows = hs.map((h) => {
-      const title = hs.length > 1 ? `<div class="mach" role="row"><b role="cell">${esc(h.name)}</b>${h.online ? '' : `<span class="err" role="cell">${esc(h.error)}</span>`}</div>` : '';
-      if (!h.online) return title || `<p class="empty"><b>${esc(h.name)} is not answering.</b> ${esc(h.error)} on ${esc(h.addr)}. <a href="#/hosts">Open Hosts</a></p>`;
-      return title + (stacks().filter((st) => st.host === h).map(group).join('') || '<p class="empty">No containers here yet.</p>');
+      const title = hs.length > 1 ? `<div class="mach" role="row" data-k="m ${esc(h.id)}"><b role="cell">${esc(h.name)}</b>${h.online ? '' : `<span class="err" role="cell">${esc(h.error)}</span>`}</div>` : '';
+      if (!h.online) return title || `<p class="empty" data-k="e ${esc(h.id)}"><b>${esc(h.name)} is not answering.</b> ${esc(h.error)} on ${esc(h.addr)}. <a href="#/hosts">Open Hosts</a></p>`;
+      return title + (stacks().filter((st) => st.host === h).map(group).join('') || `<p class="empty" data-k="e ${esc(h.id)}">No containers here yet.</p>`);
     }).join('');
-    table.innerHTML = `${hs.some((h) => h.online) ? `<div class="row th" role="row"><span role="columnheader">Name</span><span role="columnheader">Status</span><span class="n" role="columnheader">CPU</span><span class="n" role="columnheader">RAM</span><span class="n" role="columnheader">Image</span><span class="n" role="columnheader">Down</span><span class="n" role="columnheader">Up</span><span class="ports" role="columnheader">Ports</span><span></span></div>` : ''}${rows}`;
+    patchList(table, `${hs.some((h) => h.online) ? `<div class="row th" role="row" data-k="th"><span role="columnheader">Name</span><span role="columnheader">Status</span><span class="n" role="columnheader">CPU</span><span class="n" role="columnheader">RAM</span><span class="n" role="columnheader">Image</span><span class="n" role="columnheader">Down</span><span class="n" role="columnheader">Up</span><span class="ports" role="columnheader">Ports</span><span></span></div>` : ''}${rows}`);
     paintLive();
     if (fk) (fk[0] === 'fold' ? $(`[data-fold="${fk[1]}"]`) : $(fk[0] ? `[data-act="${fk[0]}"][data-row="${fk[1]}"]:not([disabled])` : `[data-more][data-row="${fk[1]}"]`) ?? $(`[data-more][data-row="${fk[1]}"]`))?.focus({ preventScroll: true });
   };
@@ -235,42 +236,66 @@ function paintLive() {
     if (el.dataset.sum) val = findStack(el.dataset.sum).services.filter(isUp).reduce((a, v) => a + v[m], 0);
     else { const [a, b] = el.dataset.id.split('/'); const v = findStack(a)?.services.find((x) => x.name === b); if (!v || !isUp(v)) continue; val = v[m]; }
     const html = m === 'cpu' ? pct(val) : m === 'ram' ? mb(val) : rate(val);
-    if (el._h !== html) { el._h = html; el.innerHTML = html; }
+    if (el._h === html) continue;
+    // same unit: only the text changes, no elements are made
+    const cut = html.indexOf('<'), unit = html.slice(cut);
+    if (el._h && el._u === unit) el.firstChild.data = html.slice(0, cut); else el.innerHTML = html;
+    el._h = html; el._u = unit;
     el.classList.toggle('low', m === 'cpu' ? val < 1 : m === 'ram' ? false : val < 10);
   }
 }
 setInterval(() => { if (!document.hidden && !top.hidden) { drift(); paintLive(); } }, 1600);
 
 // ---------------------------------------------------------------- one service
+// Going to another tab or service of the open stack keeps the page and changes only what differs
+let page = null;
+function moveWithin() {
+  const [r, a, b, c] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if (r !== 's' || page?.name !== a || !page.st.services.some((x) => x.name === b) || findStack(a) !== page.st) return false;
+  page.show(b, c);
+  return true;
+}
 function service(name, svcName, tab = 'logs') {
-  const st = findStack(name), v = st?.services.find((x) => x.name === svcName);
+  const st = findStack(name);
+  let v = st?.services.find((x) => x.name === svcName);
   if (!v) return go('/');
   document.title = `${st.name} - Docky`;
-  if (st.broken && tab !== 'files') tab = 'files';
-  main.innerHTML = `<div class="page full"><div class="shead"><a class="ib" href="#/" aria-label="Back to all services">${icon('back')}</a><h1>${esc(st.name)}</h1>${st.host.local ? '' : `<span class="onhost">on ${esc(st.host.name)}</span>`}<span class="sstat"></span><span class="sacts"></span></div>
-    ${st.services.length > 1 ? `<div class="seg svcs" role="group" aria-label="Service">${st.services.map((x) => `<a href="#/s/${name}/${x.name}/${tab}" ${x === v ? 'aria-current="page"' : ''}><i class="dot ${x.state}"></i>${esc(x.name)}</a>`).join('')}</div>` : ''}
-    <div class="stabs"><nav class="tabs" aria-label="Service pages">${[['logs', 'Logs'], ['shell', 'Shell'], ['files', 'Files']].map(([k, t]) => `<a href="#/s/${name}/${svcName}/${k}" ${k === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav><dl class="mets"></dl></div>
-    <section class="pane p-${tab}" aria-label="${tab}"></section></div>`;
-  const pane = $('.pane');
+  if (st.broken) tab = 'files';
+  const head = `<div class="shead"><a class="ib" href="#/" aria-label="Back to all services">${icon('back')}</a><h1>${esc(st.name)}</h1>${st.host.local ? '' : `<span class="onhost">on ${esc(st.host.name)}</span>`}<span class="sstat"></span><span class="sacts"></span></div>`;
+  const nav = () => `${st.services.length > 1 ? `<div class="seg svcs" role="group" aria-label="Service">${st.services.map((x) => `<a href="#/s/${name}/${x.name}/${tab}" ${x === v ? 'aria-current="page"' : ''}><i class="dot ${x.state}"></i>${esc(x.name)}</a>`).join('')}</div>` : ''}
+    <div class="stabs"><nav class="tabs" aria-label="Service pages">${[['logs', 'Logs'], ['shell', 'Shell'], ['files', 'Files']].map(([k, t]) => `<a href="#/s/${name}/${v.name}/${k}" ${k === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav><dl class="mets"></dl></div>`;
+  main.innerHTML = `<div class="page full">${head}<div class="snav">${nav()}</div></div>`;
+  let pane, was;
   const mount = () => {
     leave?.();
+    const el = document.createElement('section');
+    el.className = `pane p-${tab}`; el.setAttribute('aria-label', tab);
+    pane ? pane.replaceWith(el) : $('.page').append(el);
+    pane = el;
     leave = tab === 'logs' ? mountLogs(pane, st, v) : tab === 'shell' ? mountShell(pane, st, v, () => act('start', st, v)) : mountFiles(pane, st);
   };
-  let was = v.state;
+  was = v.state;
   refresh = () => {
     const f = document.activeElement?.dataset?.act;
-    $('.sstat').innerHTML = `${dot(dotState(v, st))}<span class="${v.state === 'error' || st.broken ? 'err' : ''}">${esc(status(v, st))}</span>`;
+    patch($('.sstat'), `${dot(dotState(v, st))}<span class="${v.state === 'error' || st.broken ? 'err' : ''}">${esc(status(v, st))}</span>`);
+    $$('.svcs .dot').forEach((d, i) => (d.className = `dot ${st.services[i].state}`));
     const b = (verb, ic, t, dis, cls = '') => `<button class="btn sm ${cls}" data-act="${verb}" ${dis || v.busy ? 'disabled' : ''} >${icon(ic)}<span>${t}</span></button>`;
-    $('.sacts').innerHTML = st.self ? `<button class="btn sm" data-self aria-expanded="false">Restart or update</button>` : st.broken ? '' : `${canStop(v) ? b('stop', 'stop', 'Stop') : b('start', 'play', 'Start')}${b('restart', 'restart', 'Restart', !canStop(v))}${b('delete', 'trash', 'Delete', v.state === 'none', 'quiet')}`;
+    patch($('.sacts'), st.self ? `<button class="btn sm" data-self aria-expanded="false">Restart or update</button>` : st.broken ? '' : `${canStop(v) ? b('stop', 'stop', 'Stop') : b('start', 'play', 'Start')}${b('restart', 'restart', 'Restart', !canStop(v))}${b('delete', 'trash', 'Delete', v.state === 'none', 'quiet')}`);
     if (f) $(`.sacts [data-act="${f}"]:not([disabled])`)?.focus();
     const key = `${name}/${v.name}`, m = (l, html, attr = '') => `<div><dt>${l}</dt><dd ${attr}>${html}</dd></div>`;
-    $('.mets').innerHTML = (isUp(v) ? m('CPU', '', `data-m="cpu" data-id="${key}"`) + m('RAM', '', `data-m="ram" data-id="${key}"`) + (v.net === 'host' ? m('Network', '&ndash;') : m('Down', '', `data-m="down" data-id="${key}"`) + m('Up', '', `data-m="up" data-id="${key}"`)) : '') + (v.size ? m('Image', mb(v.size), `title="${esc(v.image)}"`) : '') + (v.net === 'host' ? m('Ports', 'host') : v.ports.length ? m('Ports', v.ports.map((p) => p.split(':')[0]).join(' ')) : '');
+    patch($('.mets'), (isUp(v) ? m('CPU', '', `data-m="cpu" data-id="${key}"`) + m('RAM', '', `data-m="ram" data-id="${key}"`) + (v.net === 'host' ? m('Network', '&ndash;') : m('Down', '', `data-m="down" data-id="${key}"`) + m('Up', '', `data-m="up" data-id="${key}"`)) : '') + (v.size ? m('Image', mb(v.size), `title="${esc(v.image)}"`) : '') + (v.net === 'host' ? m('Ports', 'host') : v.ports.length ? m('Ports', v.ports.map((p) => p.split(':')[0]).join(' ')) : ''));
     paintLive();
     if (was !== v.state && !v.busy) { was = v.state; if (tab !== 'files') mount(); }
   };
   refresh();
   $('.sacts').onclick = (e) => { const sb = e.target.closest('[data-self]'); if (sb) return selfMenu(sb, st); const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, st, v); };
   mount();
+  page = { name, st, show(n, t = 'logs') {
+    v = st.services.find((x) => x.name === n); tab = st.broken ? 'files' : t; was = v.state;
+    const live = $('.mets');
+    patch($('.snav'), nav().replace('<dl class="mets"></dl>', live.outerHTML));
+    refresh(); mount();
+  } };
 }
 
 // ---------------------------------------------------------------- files
@@ -374,7 +399,7 @@ function drawJob() {
   const title = phase === 'order' ? (pull ? 'Pull and recreate' : 'Start') : phase === 'run' ? `${pull ? 'Recreating' : 'Starting'} ${Math.max(1, now + 1)} of ${items.length}` : failed ? (done ? `${done} ${did}, ${failed} failed` : `${failed} failed`) : `${done} ${did}`;
   const sub = phase === 'order' ? 'One after the other, from the top. If one fails, the rest still go on.' : phase === 'run' ? 'You can leave this page. It keeps going.' : failed ? `${failed > 1 ? 'The failed ones were' : 'The failed one was'} skipped, with nothing changed there.` : 'Everything is up.';
   const say = { wait: 'Waiting', pull: 'Pulling images', up: pull ? 'Recreating' : 'Starting', done: 'Done', failed: 'Failed', skip: 'Not started' };
-  box.innerHTML = `<div class="dhead"><h1>${title}</h1><p>${sub}</p></div>
+  patch(box, `<div class="dhead"><h1>${title}</h1><p>${sub}</p></div>
     <ol class="dlist">${items.map((it, i) => `<li data-i="${i}" data-s="${it.state}" ${phase === 'order' && items.length > 1 ? 'draggable="true"' : ''}>
       <div class="dline">${phase === 'order' ? (items.length > 1 ? `<span class="grip" aria-hidden="true">${icon('grip')}</span>` : '') : `<span class="dst">${it.state === 'pull' || it.state === 'up' ? spin : it.state === 'done' ? icon('check') : it.state === 'failed' ? icon('x') : '<i class="dot none"></i>'}</span>`}
       <span class="dname">${esc(it.st.name)}</span><span class="dsvc">${it.svcs ? esc(it.svcs.join(', ')) : it.st.services.length > 1 ? `all ${it.st.services.length} services` : ''}</span>
@@ -382,11 +407,12 @@ function drawJob() {
       ${phase !== 'order' && (it.state === 'pull' || it.state === 'up') ? `<div class="bar2"><i style="transform:scaleX(${it.p})"></i></div>` : ''}
       ${phase === 'order' ? `<pre class="cmd">${esc(cmdsOf(it).join('\n'))}</pre>` : it.state === 'wait' || it.state === 'skip' ? '' : `<details ${it.state === 'failed' || it.state === 'pull' || it.state === 'up' ? 'open' : ''}><summary>${it.state === 'done' ? 'Show output' : 'Output'}</summary><pre class="out">${outHtml(it)}</pre></details>`}
       ${phase === 'end' && it.state === 'failed' ? `<div class="rowbtns"><a class="btn sm" href="#/s/${it.st.name}/${it.st.services[0].name}/files">Open files</a><button class="btn sm" data-again="${i}">Try again</button></div>` : ''}</li>`).join('')}</ol>
-    <div class="dend">${phase === 'order' ? `<a class="btn" href="#/">Cancel</a><button class="btn primary" data-run>${pull ? 'Pull and recreate' : 'Start'} ${items.length === 1 ? esc(items[0].st.name) : `${items.length} stacks`}</button>` : phase === 'run' ? `<button class="btn" data-halt ${job.halt ? 'disabled' : ''}>${job.halt ? 'Stopping after this one' : 'Stop after this one'}</button>` : '<a class="btn primary" href="#/">Back to services</a>'}</div>`;
+    <div class="dend">${phase === 'order' ? `<a class="btn" href="#/">Cancel</a><button class="btn primary" data-run>${pull ? 'Pull and recreate' : 'Start'} ${items.length === 1 ? esc(items[0].st.name) : `${items.length} stacks`}</button>` : phase === 'run' ? `<button class="btn" data-halt ${job.halt ? 'disabled' : ''}>${job.halt ? 'Stopping after this one' : 'Stop after this one'}</button>` : '<a class="btn primary" href="#/">Back to services</a>'}</div>`);
+  for (const b of $$('button', box)) b.onclick = null;
   const outs = $$('.out', box); outs.forEach((o) => (o.scrollTop = o.scrollHeight));
   if (fk) ($(`${fk}:not([disabled])`) ?? $(`[data-n="${f.n}"]:not([disabled])`))?.focus();
-  $('[data-run]')?.addEventListener('click', runJob);
-  $('[data-halt]')?.addEventListener('click', () => { job.halt = true; drawJob(); });
+  if ($('[data-run]')) $('[data-run]').onclick = runJob;
+  if ($('[data-halt]')) $('[data-halt]').onclick = () => { job.halt = true; drawJob(); };
   $$('[data-mv]').forEach((b) => (b.onclick = () => { const i = +b.closest('li').dataset.i, [x] = items.splice(i, 1); items.splice(i + +b.dataset.mv, 0, x); drawJob(); }));
   $$('[data-rm]').forEach((b) => (b.onclick = () => { items.splice(+b.dataset.rm, 1); drawJob(); }));
   $$('[data-again]').forEach((b) => (b.onclick = () => deploy([{ st: items[+b.dataset.again].st, svcs: items[+b.dataset.again].svcs }], job.kind)));
@@ -522,13 +548,18 @@ function newPage() {
 // ---------------------------------------------------------------- disk
 let imgs = unusedImages.slice();
 let diskOn = null;
+const asked = new Set(); // machines whose disk use is known; the real app asks again behind the scenes
 async function diskPage() {
   document.title = 'Disk - Docky';
   const here = location.hash, h = hosts.find((x) => x.id === (diskOn ?? S.show)) ?? homeHost();
   const sw = () => { const b = $('.hostbtn', main); if (b) b.onclick = () => hostMenu(b, h.id, false, (id) => { diskOn = id; diskPage(); }); };
-  main.innerHTML = `<div class="page mid"><h1>Disk</h1><p class="empty">${spin} Asking Docker, this takes a moment</p></div>`;
+  if (!asked.has(h.id)) {
+  main.innerHTML = `<div class="page mid"><div class="dtitle"><h1>Disk</h1>${hostBtn(h.id)}</div><p class="empty">${spin} Asking Docker, this takes a moment</p></div>`;
   await wait(550);
   if (location.hash !== here || top.hidden) return;
+  asked.add(h.id);
+  return swap(() => location.hash === here && diskPage());
+  }
   if (!h.online) { main.innerHTML = `<div class="page mid"><div class="dtitle"><h1>Disk</h1>${hostBtn(h.id)}</div><p class="empty">${esc(h.name)} is not answering.</p></div>`; return sw(); }
   const used = new Map();
   for (const st of h.stacks) for (const v of st.services) if (v.state !== 'none' && v.size) (used.get(v.image) ?? used.set(v.image, { size: v.size, by: [] }).get(v.image)).by.push(st.services.length > 1 ? `${st.name} / ${v.name}` : st.name);
@@ -686,19 +717,22 @@ function auth(first) {
 }
 
 // ---------------------------------------------------------------- router
+const scrolls = {}; // the list comes back where you left it
+history.scrollRestoration = 'manual';
+let at = location.hash;
 function render() {
   closePop();
   $$('dialog').forEach((d) => d.remove());
-  leave?.(); leave = null; refresh = null;
+  if (!moveWithin()) { leave?.(); leave = null; refresh = null; page = null; } else return scrollTo(0, 0);
   const [r = '', a, b, c] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (r === 'setup' || r === 'login') return auth(r === 'setup');
   if (!S.setup) return location.replace('#/setup');
   if (S.login && !S.authed) return location.replace('#/login');
   header(r);
   ({ '': home, s: () => service(a, b, c), new: newPage, disk: diskPage, hosts: hostsPage, settings, deploy: deployPage }[r] ?? home)();
-  scrollTo(0, 0);
+  scrollTo(0, location.hash === '#/' || !location.hash ? scrolls['#/'] ?? 0 : 0);
 }
-addEventListener('hashchange', render);
+addEventListener('hashchange', () => { scrolls[at || '#/'] = scrollY; at = location.hash; swap(render); });
 addEventListener('keydown', (e) => {
   if (e.key === '/' && !e.target.closest?.('input,textarea') && !$('dialog')) { const s = $('.page input[type=search]'); if (s) { e.preventDefault(); s.focus(); s.select(); } }
   if (e.key === 'Escape' && e.target.matches?.('.tools input[type=search]') && !e.target.value) e.target.blur();
