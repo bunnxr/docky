@@ -14,7 +14,7 @@
 ## Questions for the user
 
 - `build:` services: Docky cannot build images, because Compose needs buildx for it (about 25 MB more to download, 75 MB on disk). Leave it out (current choice) or add it?
-- Start menu: plain start by default, with "Pull and recreate" as the second choice. Right way round?
+- "Pull and recreate" was only in the top Start menu, now removed, as was starting several stacks at once in a chosen order. Put "Pull and recreate" in each stack's menu? The mock-up still has the code for both (order screen, recreate progress), not reachable for now.
 
 ## Next
 
@@ -39,3 +39,4 @@
 - Added `mockup/`: every screen, clickable, with fake data. Its editor, terminal, compose checker and `docker run` converter are stand-ins.
 - No screens yet for: file changed on disk, binary or oversized files, loading older log lines.
 - After the user's review: logo, search and status filter removed; all machines in one list with a machine picker. Checked by clicking through it, also with the same stack name on two machines.
+- Start and Stop buttons at the top removed, with their menus.

@@ -14,7 +14,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31 (user): No backup, restore or lease clean-up.**
 - **2026-12-31 (user): Look comes from the portfolio** (background, favicon), logs in the style of Dozzle.
 - **2026-12-31 (user): dockbox is the reference.** Deploy follows it: choose, order, pull, force-recreate, skip failures, report at the end, show the real command.
-- **2026-12-31: Start is `up -d`; "Pull and recreate" is the dockbox deploy.** A plain start should take a second and not replace running containers. Both are in the Start menu.
+- **2026-12-31: Start is `up -d`; "Pull and recreate" is the dockbox deploy.** A plain start should take a second and not replace running containers.
 - **2026-12-31: Clean-up never touches volumes** and deletes only listed items, not `prune`. Volumes hold data, and `prune` could take something that was not on the list.
 - **2026-12-31: Docky refuses to stop, restart, deploy or delete itself.** It would die halfway through. It shows the command instead.
 
@@ -42,6 +42,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31: The converter is in the backend**, so its output is checked by Compose. An unknown flag stops it, because guessing could give a wrong result.
 - **2026-12-31 (user): All machines in one list.** The home page shows every host's containers, with a machine picker where the search box was. Search and the All/Running/Stopped/Problems filter were removed: not needed.
 - **2026-12-31 (user): No logo in the app**, only the title "Docky". The skull stays as the favicon.
+- **2026-12-31 (user): No Start and Stop buttons at the top.** Every stack and container has its own in the list.
 
 ## Safety
 

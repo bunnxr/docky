@@ -40,15 +40,14 @@ const dot = (s) => (s === 'busy' ? spin : `<i class="dot ${s}"></i>`);
 
 // ---------------------------------------------------------------- actions
 const VERB = { start: 'Starting', stop: 'Stopping', restart: 'Restarting', delete: 'Deleting' };
-function command(verb, st, v, svcs) {
-  if (svcs) return `${inDir(st)} ${verb} ${svcs.join(' ')}`;
+function command(verb, st, v) {
   if (v) return { start: `${D(st)} start ${cname(st, v)}`, stop: `${D(st)} stop ${cname(st, v)}`, restart: `${D(st)} restart ${cname(st, v)}`, delete: `${D(st)} rm -f ${cname(st, v)}` }[verb];
   if (!st.host.local) return `${D(st)} ${verb === 'delete' ? 'rm -f' : verb} ${st.services.map((x) => cname(st, x)).join(' ')}`;
   return `${inDir(st)} ${verb === 'delete' ? 'down' : verb === 'start' ? 'up -d' : verb}`;
 }
-async function act(verb, st, v, svcs) {
+async function act(verb, st, v) {
   if (st.self) return;
-  const list = (v ? [v] : svcs ? st.services.filter((x) => svcs.includes(x.name)) : st.services).filter((x) => (verb === 'start' ? !isUp(x) : verb === 'delete' ? x.state !== 'none' : verb === 'stop' ? canStop(x) : canStop(x)));
+  const list = (v ? [v] : st.services).filter((x) => (verb === 'start' ? !isUp(x) : verb === 'delete' ? x.state !== 'none' : verb === 'stop' ? canStop(x) : canStop(x)));
   if (!list.length) return;
   if (verb === 'start' && list.some((x) => x.state === 'none')) return deploy([{ st, svcs: v && st.services.length > 1 ? [v.name] : null }], 'start');
   if (verb === 'delete') {
@@ -58,7 +57,7 @@ async function act(verb, st, v, svcs) {
   }
   list.forEach((x) => (x.busy = VERB[verb]));
   refresh?.();
-  return toast(command(verb, st, v, svcs), {
+  return toast(command(verb, st, v), {
     busy: 900 + Math.random() * 700,
     done: () => {
       for (const x of list) {
@@ -118,8 +117,7 @@ function header(route) {
   const link = (r, t) => `<a class="nav" href="#/${r}" ${route === r ? 'aria-current="page"' : ''}>${t}</a>`;
   top.innerHTML = `<div class="bar">
     <a class="brand" href="#/" aria-label="Docky, home">Docky</a>
-    <nav aria-label="Main"><button class="btn primary sm" data-pick="start" aria-expanded="false">Start</button><button class="btn sm" data-pick="stop" aria-expanded="false">Stop</button><span class="navs">${link('new', 'New')}${link('disk', 'Disk')}${link('hosts', 'Hosts')}${link('settings', 'Settings')}</span></nav></div>`;
-  $$('[data-pick]', top).forEach((b) => (b.onclick = () => picker(b, b.dataset.pick)));
+    <nav aria-label="Main"><span class="navs">${link('new', 'New')}${link('disk', 'Disk')}${link('hosts', 'Hosts')}${link('settings', 'Settings')}</span></nav></div>`;
 }
 
 // Machine picker: a button that opens the list of machines
@@ -136,73 +134,6 @@ function hostMenu(btn, cur, all, pick) {
       el.append(b);
     }
   }, { cls: 'menu hosts' });
-}
-
-// ---------------------------------------------------------------- Start / Stop menu
-function picker(btn, mode) {
-  const sel = new Map(); // stack -> Set of services
-  const open = new Set();
-  const start = mode === 'start';
-  const usable = (st, v) => !st.broken && !st.self && (start || canStop(v));
-  const pool = stacks().filter((st) => (start ? st.host.local || !st.services.every(isUp) : st.services.some(canStop)));
-  const groups = start
-    ? [['Not running', pool.filter((st) => !st.services.every(isUp))], ['Running', pool.filter((st) => st.services.every(isUp))]]
-    : [['', pool]];
-  pop(btn, (el) => {
-    el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-label', start ? 'Start services' : 'Stop services');
-    el.innerHTML = `<label class="find">${icon('search')}<input type="search" placeholder="${start ? 'Start' : 'Stop'} what?" aria-label="Search stacks" data-first></label><div class="plist"></div><div class="pfoot"></div>`;
-    const list = $('.plist', el), foot = $('.pfoot', el), input = $('input', el);
-    const draw = (focusKey) => {
-      const q = input.value.trim().toLowerCase();
-      const box = (key, checked, some, dis) => `<input type="checkbox" data-k="${esc(key)}" ${checked ? 'checked' : ''} ${some ? 'data-some' : ''} ${dis ? 'disabled' : ''}>`;
-      list.innerHTML = groups.map(([title, sts]) => {
-        const rows = sts.filter((st) => !q || st.name.includes(q) || st.services.some((v) => v.name.includes(q))).map((st) => {
-          const can = st.services.filter((v) => usable(st, v)), on = sel.get(sid(st))?.size ?? 0;
-          const up = st.services.filter(canStop).length, many = st.services.length > 1;
-          const isOpen = many && !st.broken && (open.has(sid(st)) || (q && !st.name.includes(q)));
-          const note = st.broken ? 'Compose file invalid' : st.self ? 'this app, use the server' : many ? `${up} of ${st.services.length} running` : status(st.services[0], st);
-          return `<div class="prow"><label>${box(sid(st), can.length && on === can.length, on && on < can.length, !can.length)}<span>${esc(st.name)}${st.host.local ? '' : ` <small>${esc(st.host.name)}</small>`}</span><em>${esc(note)}</em></label>${many && !st.broken ? `<button class="ib" data-x="${esc(sid(st))}" aria-expanded="${!!isOpen}" aria-label="Services of ${esc(st.name)}">${icon('chev')}</button>` : '<span class="ib"></span>'}</div>${isOpen ? st.services.map((v) => `<div class="prow sub"><label>${box(`${sid(st)}/${v.name}`, sel.get(sid(st))?.has(v.name), false, !usable(st, v))}<span>${esc(v.name)}</span><em>${esc(status(v, st))}</em></label><span class="ib"></span></div>`).join('') : ''}`;
-        }).join('');
-        return rows ? (title ? `<p class="ptitle">${title}</p>` : '') + rows : '';
-      }).join('') || `<p class="ptitle">${q ? 'No match' : 'Nothing is running'}</p>`;
-      $$('[data-some]', list).forEach((c) => (c.indeterminate = true));
-      if (focusKey) $(`[data-k="${CSS.escape(focusKey)}"],[data-x="${CSS.escape(focusKey)}"]`, list)?.focus({ preventScroll: true });
-      const items = pick();
-      const preview = (kind) => {
-        const cmds = items.map((it) => (it.st.host.local ? (start ? cmdsOf(it, kind).join('\n') : `${inDir(it.st)} stop${target(it)}`) : `${D(it.st)} ${mode} ${(it.svcs ?? it.st.services.map((v) => v.name)).map((n) => cname(it.st, it.st.services.find((v) => v.name === n))).join(' ')}`));
-        return cmds.slice(0, 3).join('\n') + (cmds.length > 3 ? `\nand ${cmds.length - 3} more` : '');
-      };
-      const what = items.length === 1 ? esc(items[0].svcs?.length === 1 ? items[0].svcs[0] : items[0].st.name) : `${items.length} stacks`;
-      foot.innerHTML = items.length ? `<div class="pgo"><button class="btn primary" data-go="start">${start ? 'Start' : 'Stop'} ${what}</button>${start && items.every((it) => it.st.host.local) ? '<button class="btn" data-go="deploy">Pull and recreate</button>' : ''}</div><pre class="cmd">${esc(preview('start'))}</pre>` : '';
-      $$('[data-go]', foot).forEach((g) => { g.onpointerenter = g.onfocus = () => { $('.cmd', foot).textContent = preview(g.dataset.go); }; });
-    };
-    const pick = () => [...sel].filter(([, v]) => v.size).map(([n, v]) => { const st = findStack(n); return { st, svcs: v.size === st.services.length ? null : [...v] }; });
-    list.addEventListener('change', (e) => {
-      const [n, v] = e.target.dataset.k.split('/');
-      const st = findStack(n), set = sel.get(n) ?? new Set();
-      if (v) e.target.checked ? set.add(v) : set.delete(v);
-      else { set.clear(); if (e.target.checked) st.services.filter((x) => usable(st, x)).forEach((x) => set.add(x.name)); }
-      sel.set(n, set);
-      draw(e.target.dataset.k);
-    });
-    list.addEventListener('click', (e) => { const b = e.target.closest('[data-x]'); if (b) { open.has(b.dataset.x) ? open.delete(b.dataset.x) : open.add(b.dataset.x); draw(b.dataset.x); } });
-    foot.addEventListener('click', async (e) => {
-      const g = e.target.closest('[data-go]');
-      if (!g) return;
-      const items = pick();
-      closePop();
-      const here = start ? items.filter((it) => it.st.host.local) : [];
-      if (here.length) deploy(here, g.dataset.go, here.length > 1);
-      for (const it of items) if (!here.includes(it)) {
-        if (it.st.host.local || !it.svcs) act(mode, it.st, null, it.svcs);
-        else for (const n of it.svcs) act(mode, it.st, it.st.services.find((v) => v.name === n));
-        await wait(120);
-      }
-    });
-    input.oninput = () => draw();
-    draw();
-  }, { cls: 'picker' });
 }
 
 // ---------------------------------------------------------------- home
@@ -429,7 +360,7 @@ const cmdsOf = (it, kind = job.kind) => (kind === 'start' ? [`${inDir(it.st)} up
   : [`${inDir(it.st)} pull${target(it)}`, `${inDir(it.st)} up -d --force-recreate${it.svcs ? target(it) : ' --remove-orphans'}`]);
 function deployPage() {
   document.title = 'Start - Docky';
-  if (!job) { main.innerHTML = '<div class="page"><h1>Start</h1><p class="empty">Nothing picked yet. Use Start at the top to choose stacks or services.</p></div>'; return; }
+  if (!job) { main.innerHTML = '<div class="page"><h1>Start</h1><p class="empty">Nothing is starting. Use Start on a stack or container in the list.</p></div>'; return; }
   main.innerHTML = '<div class="page"><div class="dep"></div></div>';
   drawJob();
 }

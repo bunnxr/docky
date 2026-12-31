@@ -487,10 +487,10 @@ Usage { count, active, size, reclaimable }
 
 ## 16. Frontend
 
-- Plain JavaScript and Svelte 5, one small store that applies patches, client routes through the History API: `/`, `/stack/{s}/files`, `/c/{h}/{c}/logs`, `/c/{h}/{c}/shell`, `/disk`, `/hosts`, `/settings`. New and Start/Stop are dialogs.
-- Top buttons: Start, Stop, New, Disk, Hosts, Settings. Start and Stop list stacks and services; Start can run plainly (`start`) or "Pull and recreate" (`deploy`) with an order.
+- Plain JavaScript and Svelte 5, one small store that applies patches, client routes through the History API: `/`, `/stack/{s}/files`, `/c/{h}/{c}/logs`, `/c/{h}/{c}/shell`, `/disk`, `/hosts`, `/settings`. New is a dialog.
+- Top links: New, Disk, Hosts, Settings. Start, stop, restart and delete are on each stack and container in the list (buttons on the row, and its menu). Where "Pull and recreate" (`deploy`) goes is an open question in PROGRESS.md.
 - Home lists the containers of every machine together, grouped under each machine's name, this machine first. One picker above the list ("All machines", or one machine) narrows it; the choice is kept in the browser. No search box and no All/Running/Stopped/Problems filter. A machine that does not answer shows its name and the error.
-- Start and Stop follow the picker and name the machine beside a remote stack. "Pull and recreate" needs a compose file, so it is offered only when everything ticked is on this machine. Disk shows one machine at a time, with the same picker.
+- "Pull and recreate" needs a compose file, so it is for stacks on this machine only. Disk shows one machine at a time, with the same picker.
 - The header shows the name "Docky" as text, without a logo. The skull is only the favicon.
 - Look: `#242424`, Space Grotesk and Roboto Mono (self-hosted, latin only, preloaded), white accent, skull favicon from the portfolio. The approved mock-up decides the details.
 - Lazy chunks: editor (CodeMirror, yaml, validator), terminal (xterm). Load them on hover or focus of the tab, so opening feels instant.
@@ -547,7 +547,7 @@ A phase is finished when the tester has run its checks. "Refused" below always m
 - Starting, stopping and removing with the docker CLI shows up without a reload. Restarting the Docker service recovers.
 - Targets for image, start, idle, first page and paint.
 
-**Phase 2: actions and metrics.** Container actions, `jobs`, `metrics`, Start/Stop dialogs, report.
+**Phase 2: actions and metrics.** Container actions, `jobs`, `metrics`, row buttons and menus, report.
 - Deploy three stacks with the second broken: 1 and 3 run, the report shows the log of 2.
 - One service of a stack: the container IDs of unrelated services do not change.
 - Close the browser during a pull: the job finishes and a new page shows it. Cancel works. Two jobs on one stack run one after the other; stopping another stack works during a pull.
