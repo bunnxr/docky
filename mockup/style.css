@@ -133,7 +133,7 @@ input[type=checkbox]:disabled { opacity: .35; cursor: default; }
 @media (hover: hover) { .upd:hover { color: #fff; } }
 .tools.home .hostbtn { margin-left: -8px; font-size: 15px; color: #fff; }
 .mach { display: flex; align-items: baseline; gap: 12px; padding: 22px 0 6px; font: 500 14px/1.4 var(--display); }
-.mach b { font-weight: 600; color: var(--muted); } .row.th + .mach { padding-top: 8px; }
+.mach b { font-weight: 600; color: var(--muted); }
 .onhost { color: var(--muted); font-size: 15px; } .dtitle { display: flex; align-items: center; gap: 10px; }
 .note { margin-bottom: 12px; }
 

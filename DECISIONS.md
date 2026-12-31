@@ -40,7 +40,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31: Schema validator compiled at build time**, with our own autocomplete. Works under a strict content policy; the ready-made CodeMirror package has had no release since April 2025.
 - **2026-12-31: Saving replaces the file (temporary file, then rename).** Never a half-written file. The price: a container that mounts that single file sees the change only after a restart, and the UI says so.
 - **2026-12-31: The converter is in the backend**, so its output is checked by Compose. An unknown flag stops it, because guessing could give a wrong result.
-- **2026-12-31 (user): All machines in one list.** The home page shows every host's containers, with a machine picker where the search box was. Search and the All/Running/Stopped/Problems filter were removed: not needed.
+- **2026-12-31 (user): All machines in one list.** The home page shows every host's containers mixed together, with no difference between machines; pick one machine to see only that one. There is a machine picker where the search box was. Search and the All/Running/Stopped/Problems filter were removed: not needed.
 - **2026-12-31 (user): No logo in the app**, only the title "Docky". The skull stays as the favicon.
 - **2026-12-31 (user): No Start and Stop buttons at the top.** Every stack and container has its own in the list.
 - **2026-12-31 (user): No border around the shell and the editor.** They look like the logs.

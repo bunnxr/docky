@@ -54,8 +54,9 @@ async function act(verb, st, v) {
   if (verb === 'start') return startHere(st, v);
   delete st.run;
   if (verb === 'delete') {
+    const on = st.host.local ? '' : ` on ${esc(st.host.name)}`; // the list does not say it
     const files = st.host.local ? `<p>The folder <code>${DIR}/${esc(st.name)}</code> and its data stay where they are.</p>` : '';
-    const ok = await ask({ title: v && st.services.length > 1 ? `Delete ${esc(st.name)} / ${esc(v.name)}?` : `Delete ${esc(st.name)}?`, body: `<p>This removes the ${list.length > 1 ? `${list.length} containers` : 'container'}. You can start ${list.length > 1 ? 'them' : 'it'} again later.</p>${files}`, cmd: command(verb, st, v), ok: 'Delete', danger: true });
+    const ok = await ask({ title: v && st.services.length > 1 ? `Delete ${esc(st.name)} / ${esc(v.name)}${on}?` : `Delete ${esc(st.name)}${on}?`, body: `<p>This removes the ${list.length > 1 ? `${list.length} containers` : 'container'}. You can start ${list.length > 1 ? 'them' : 'it'} again later.</p>${files}`, cmd: command(verb, st, v), ok: 'Delete', danger: true });
     if (!ok) return;
   }
   list.forEach((x) => (x.busy = VERB[verb]));
@@ -171,7 +172,7 @@ function hostMenu(btn, cur, all, pick) {
 // Only a folder with a compose file: nothing created yet, nothing being started, nothing wrong with it
 const inactive = (st) => !st.broken && !st.run && st.services.every((v) => v.state === 'none' && !v.busy);
 function home() {
-  const open = new Set(); // machines whose Inactive group is open; always closed when you come back
+  let open = false; // the Inactive group; always closed when you come back
   const bar = () => `${hostBtn(S.show)}${updBtn()}<button class="link" data-all></button>`;
   document.title = 'Docky';
   main.innerHTML = `<div class="page"><h1 class="sr">Containers</h1>
@@ -228,14 +229,12 @@ function home() {
     $('[data-all]').hidden = !multi.length;
     $('[data-all]').onclick = () => { multi.forEach((x) => (allShut ? S.shut.delete(sid(x)) : S.shut.add(sid(x)))); refresh(); };
     const hs = shown();
-    const rows = hs.map((h) => {
-      const title = hs.length > 1 ? `<div class="mach" role="row" data-k="m ${esc(h.id)}"><b role="cell">${esc(h.name)}</b>${h.online ? '' : `<span class="err" role="cell">${esc(h.error)}</span>`}</div>` : '';
-      if (!h.online) return title || `<p class="empty" data-k="e ${esc(h.id)}"><b>${esc(h.name)} is not answering.</b> ${esc(h.error)} on ${esc(h.addr)}. <a tabindex="0" role="link" data-to="#/hosts">Open Hosts</a></p>`;
-      const mine = stacks().filter((st) => st.host === h), idle = mine.filter(inactive);
-      const more = idle.length ? `<div class="row inact" role="row" data-k="i ${esc(h.id)}" data-s="none"><button class="name" role="cell" data-idle="${esc(h.id)}" aria-expanded="${open.has(h.id)}"><span>Inactive</span><em>${idle.length}</em>${icon('chev')}</button></div>${open.has(h.id) ? idle.map(group).join('') : ''}` : '';
-      const act = mine.filter((st) => !inactive(st));
-      return title + ((S.view === 'stacks' ? act.map(group).join('') : flat(act)) + more || `<p class="empty" data-k="e ${esc(h.id)}">No containers here yet.</p>`);
-    }).join('');
+    // One list, whatever machine a container is on. Machines that do not answer are named at the end.
+    const mine = stacks().filter((st) => st.host.online).sort((a, b) => a.name.localeCompare(b.name));
+    const idle = mine.filter(inactive), act = mine.filter((st) => !inactive(st)), off = hs.filter((h) => !h.online);
+    const more = idle.length ? `<div class="row inact" role="row" data-k="inactive" data-s="none"><button class="name" role="cell" data-idle aria-expanded="${open}"><span>Inactive</span><em>${idle.length}</em>${icon('chev')}</button></div>${open ? idle.map(group).join('') : ''}` : '';
+    const down = off.map((h) => (hs.length > 1 ? `<div class="mach" role="row" data-k="m ${esc(h.id)}"><b role="cell">${esc(h.name)}</b><span class="err" role="cell">${esc(h.error)}</span></div>` : `<p class="empty" data-k="e ${esc(h.id)}"><b>${esc(h.name)} is not answering.</b> ${esc(h.error)} on ${esc(h.addr)}. <a tabindex="0" role="link" data-to="#/hosts">Open Hosts</a></p>`)).join('');
+    const rows = ((S.view === 'stacks' ? act.map(group).join('') : flat(act)) + more || (off.length < hs.length ? '<p class="empty" data-k="e">No containers here yet.</p>' : '')) + down;
     patchList(table, `${hs.some((h) => h.online) ? `<div class="row th" role="row" data-k="th"><span role="columnheader">Name</span><span role="columnheader">Status</span><span class="n" role="columnheader">CPU</span><span class="n" role="columnheader">RAM</span><span class="n" role="columnheader">Image</span><span class="n" role="columnheader">Down</span><span class="n" role="columnheader">Up</span><span class="ports" role="columnheader">Ports</span><span></span></div>` : ''}${rows}`);
     outEnd();
     paintLive();
@@ -249,7 +248,7 @@ function home() {
     const f = e.target.closest('[data-fold]');
     if (f) { S.shut.has(f.dataset.fold) ? S.shut.delete(f.dataset.fold) : S.shut.add(f.dataset.fold); return refresh(); }
     const i = e.target.closest('[data-idle]');
-    if (i) { const id = i.dataset.idle; open.has(id) ? open.delete(id) : open.add(id); return refresh(); }
+    if (i) { open = !open; return refresh(); }
     const a = e.target.closest('[data-act]');
     if (a) return act(a.dataset.act, ...of(a.dataset.row));
     const m = e.target.closest('[data-more]');
