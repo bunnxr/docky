@@ -13,7 +13,8 @@ export function mountShell(host, stack, svc, start) {
   const box = id(stack.name + svc.name);
   host.innerHTML = `<div class="tools"><div class="seg" role="group" aria-label="Shell"><button data-sh="bash" aria-pressed="true">bash</button><button data-sh="sh" aria-pressed="false">sh</button></div>
     <code class="run">docker exec -it ${esc(cname(stack, svc))} <span data-shn>bash</span></code></div>
-    <div class="term"><div class="scr"></div><textarea aria-label="Terminal input" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea></div>`;
+    <div class="term"><div class="scr"></div><textarea aria-label="Terminal input" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea></div>
+    <div class="keys" role="group" aria-label="Keys a phone keyboard lacks">${[['Escape', 'Esc'], ['Tab', 'Tab'], ['ctrl', 'Ctrl'], ['ArrowLeft', '\u2190', 'Left'], ['ArrowUp', '\u2191', 'Up'], ['ArrowDown', '\u2193', 'Down'], ['ArrowRight', '\u2192', 'Right']].map(([k, t, l]) => `<button data-key="${k}" ${l ? `aria-label="${l}"` : ''} ${k === 'ctrl' ? 'aria-pressed="false"' : ''}>${t}</button>`).join('')}</div>`;
   const scr = $('.scr', host), ta = $('textarea', host), term = $('.term', host);
   let cwd = '/app', line = '', caret = 0, hist = [], hi = 0, shell = 'bash', over = false, live = 0;
   const dirs = { '/': ['app', 'bin', 'config', 'data', 'etc', 'proc', 'tmp', 'usr', 'var'], '/app': ['dist', 'node_modules', 'package.json', 'start.sh'], '/config': ['settings.conf', 'logs'], '/data': ['library', 'thumbs', 'upload', 'backups'], '/app/dist': ['main.js', 'services'] };
@@ -72,7 +73,14 @@ export function mountShell(host, stack, svc, start) {
     if (out != null) print(out);
     draw();
   };
+  // The key bar on phones. Ctrl stays on for the next key only.
+  const ctrlKey = $('[data-key=ctrl]', host);
+  const setCtrl = (on) => ctrlKey.setAttribute('aria-pressed', on);
+  const press = (key) => { const c = ctrlKey.getAttribute('aria-pressed') === 'true'; setCtrl(false); ta.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: c, bubbles: true, cancelable: true })); };
+  $('.keys', host).addEventListener('pointerdown', (e) => e.preventDefault()); // keeps the keyboard open
+  $('.keys', host).addEventListener('click', (e) => { const k = e.target.closest('[data-key]')?.dataset.key; if (!k) return; k === 'ctrl' ? setCtrl(ctrlKey.getAttribute('aria-pressed') !== 'true') : press(k); ta.focus({ preventScroll: true }); });
   ta.addEventListener('input', () => {
+    if (ctrlKey.getAttribute('aria-pressed') === 'true' && ta.value) { const k = ta.value.at(-1); ta.value = ''; return press(k); }
     const t = ta.value; ta.value = '';
     if (live || over) return;
     const parts = t.split('\n');

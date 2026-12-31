@@ -557,6 +557,7 @@ Usage { count, active, size, reclaimable }
   - A page that was open before shows its last data at once and updates behind it (Disk included). A spinner is only for the very first time.
 - Every destructive action asks first and names what goes.
 - Works on a phone, by keyboard, and with `prefers-reduced-motion`.
+- **Phone** (up to 720 px wide): one-line top bar; a container's actions are icons beside its name; everything you tap is about 40 px high, small links get an invisible larger area. The shell has a key bar: Esc, Tab, Ctrl (holds for the next key) and arrows. When the on-screen keyboard opens, the page shrinks to the space above it (`visualViewport`, needed for iPhones) and the parts above the tabs hide. Text boxes, the editor included, are 16 px on iPhones, or Safari zooms in. No sideways scroll at 320 px. On its side, the page scrolls so logs and shell stay usable.
 - Development: `vite` proxies `/api` (with `ws: true`) to `localhost:5005`. Keep the `Host` header unchanged (`changeOrigin: false`), or the origin check fails.
 
 ## 17. Performance targets

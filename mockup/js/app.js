@@ -874,3 +874,24 @@ addEventListener('keydown', (e) => {
 $('[data-skip]').onclick = (e) => { e.preventDefault(); main.focus(); };
 drift();
 render();
+
+// Phone keyboard: the page shrinks to what is left above it, and the parts above the shell or editor make room
+const vv = window.visualViewport;
+if (vv) {
+  let w = 0, full = 0;
+  const fit = () => {
+    if (innerWidth !== w) { w = innerWidth; full = 0; }
+    const h = vv.height * vv.scale, root = document.documentElement;
+    full = Math.max(full, h);
+    const kb = full - h > 150 && !!document.activeElement?.matches('input, textarea');
+    root.toggleAttribute('data-kb', kb);
+    kb ? root.style.setProperty('--vh', `${h}px`) : root.style.removeProperty('--vh');
+    if (!kb || !$('.snav')) return;
+    scrollTo(0, 0);
+    const t = $('.term'); if (t) t.scrollTop = t.scrollHeight;
+    const ed = $('.ed'), on = $('.ln.on'); // up and down only
+    if (ed && on) { const x = ed.scrollLeft; on.scrollIntoView({ block: 'nearest' }); ed.scrollLeft = x; }
+  };
+  vv.addEventListener('resize', fit);
+  fit();
+}

@@ -54,6 +54,7 @@
 - "All machines" is one mixed list by name, without machine headings.
 - Inactive apps show which machine they are on.
 - Image name on a container's page.
+- Phone: one-line top bar, larger tap areas, compact container page, shell key bar, layout that fits above the keyboard. Checked in Chrome at 390, 320 and 844x390 px; not yet on a real phone.
 - Smoother: pages cross-fade, rows and tabs update in place, logs slide, scroll position kept. Rules in ARCHITECTURE.md section 16.
 
 ### 2026-12-31: explaining errors, planned
