@@ -753,7 +753,7 @@ async function diskPage() {
 // ---------------------------------------------------------------- hosts
 function hostsPage() {
   document.title = 'Hosts - Docky';
-  main.innerHTML = `<div class="page mid"><div class="dkhead"><div><h1>Hosts</h1><p>Remote hosts get containers, logs, shell, metrics and images. Compose files are edited on this machine only.</p></div><button class="btn primary" data-add>Add host</button></div><ul class="hlist"></ul></div>`;
+  main.innerHTML = `<div class="page mid"><div class="dkhead"><div><h1>Hosts</h1><p>Remote hosts get containers, logs, shell, metrics and images. Compose files are edited on this machine only.</p></div><button class="btn primary" data-add>Add host</button></div><ul class="hlist"></ul><div class="soon"><b>Agents</b><span>Coming soon</span><p>A small helper you run on another host, so its compose files and inactive apps show up here too.</p></div></div>`;
   const list = () => {
     $('.hlist').innerHTML = hosts.map((h) => `<li><i class="dot ${h.online ? 'running' : 'error'}"></i><div><b>${esc(h.name)}</b><code>${h.kind === 'tcp' ? 'tcp://' : ''}${esc(h.addr)}</code></div><span class="hinfo">${h.online ? `Docker ${h.version}, ${h.stacks.reduce((a, s) => a + s.services.filter((v) => v.state !== 'none').length, 0)} containers` : `<span class="err">${esc(h.error)}</span>`}${h.kind === 'tcp' ? (h.tls ? ', TLS' : ', no TLS') : ''}</span><span class="hbtn">${h.local ? '' : `<button class="ib" data-ed="${h.id}" aria-label="Edit ${esc(h.name)}" title="Edit">${icon('pen')}</button><button class="ib" data-rm="${h.id}" aria-label="Remove ${esc(h.name)}" title="Remove">${icon('trash')}</button>`}</span></li>`).join('');
   };

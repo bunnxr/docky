@@ -512,6 +512,8 @@ Usage { count, active, size, reclaimable }
 
 ## 14. Hosts
 
+The Hosts page ends with a line "Agents, coming soon": a small helper on another host that would give Docky its compose files and inactive stacks. Text only. Agents are not designed and not part of the first version.
+
 | Kind | Address |
 |---|---|
 | `local` | `/var/run/docker.sock`, always there |
