@@ -1,0 +1,785 @@
+import { $, $$, esc, wait, icon, spin, mb, rate, pct, plain, toast, ask, pop, closePop, menu } from './ui.js';
+import { hosts, DIR, unusedImages, disk, filesOf } from './data.js';
+import { createEditor, kindOf } from './editor.js';
+import { convert } from './convert.js';
+import { mountLogs } from './logs.js';
+import { mountShell, cname } from './terminal.js';
+
+// ---------------------------------------------------------------- state
+const saved = JSON.parse(localStorage.getItem('docky-mock') ?? '{}');
+const S = { setup: false, authed: false, login: true, user: 'admin', host: 'local', ...saved, q: '', filter: '', shut: new Set(['nextcloud', 'paperless']) };
+const keep = () => localStorage.setItem('docky-mock', JSON.stringify({ setup: S.setup, authed: S.authed, login: S.login, user: S.user, host: S.host }));
+const host = () => hosts.find((h) => h.id === S.host) ?? hosts[0];
+const stacks = () => host().stacks;
+const findStack = (n) => stacks().find((x) => x.name === n);
+const main = $('#main'), top = $('#top');
+const go = (r) => { location.hash = r; };
+let leave = null; // the open page's clean-up
+let refresh = null; // redraws the open page after a container changed
+
+const isUp = (v) => v.state === 'running';
+const canStop = (v) => v.state === 'running' || v.state === 'error';
+const inDir = (st) => `cd ${DIR}/${st.name} && docker compose`;
+const composePath = (st) => `${DIR}/${st.name}/compose.yml`;
+const D = () => (host().local ? 'docker' : host().kind === 'tcp' ? `docker -H tcp://${host().addr}` : `docker -H unix://${host().addr}`);
+
+function status(v, st) {
+  if (v.busy) return `${v.busy}`;
+  if (st.broken) return 'Compose file invalid';
+  if (v.state === 'running') return v.since === 'now' ? 'Just started' : `Up ${v.since}`;
+  if (v.state === 'stopped') return v.since === 'now' ? 'Just stopped' : `Stopped ${v.since}`;
+  if (v.state === 'none') return 'Not created';
+  return v.note;
+}
+const dotState = (v, st) => (v.busy ? 'busy' : st.broken ? 'error' : v.state);
+const dot = (s) => (s === 'busy' ? spin : `<i class="dot ${s}"></i>`);
+
+// ---------------------------------------------------------------- actions
+const VERB = { start: 'Starting', stop: 'Stopping', restart: 'Restarting', delete: 'Deleting' };
+function command(verb, st, v, svcs) {
+  if (svcs) return `${inDir(st)} ${verb} ${svcs.join(' ')}`;
+  if (v) return { start: `${D()} start ${cname(st, v)}`, stop: `${D()} stop ${cname(st, v)}`, restart: `${D()} restart ${cname(st, v)}`, delete: `${D()} rm -f ${cname(st, v)}` }[verb];
+  if (!host().local) return `${D()} ${verb === 'delete' ? 'rm -f' : verb} ${st.services.map((x) => cname(st, x)).join(' ')}`;
+  return `${inDir(st)} ${verb === 'delete' ? 'down' : verb === 'start' ? 'up -d' : verb}`;
+}
+async function act(verb, st, v, svcs) {
+  if (st.self) return;
+  const list = (v ? [v] : svcs ? st.services.filter((x) => svcs.includes(x.name)) : st.services).filter((x) => (verb === 'start' ? !isUp(x) : verb === 'delete' ? x.state !== 'none' : verb === 'stop' ? canStop(x) : canStop(x)));
+  if (!list.length) return;
+  if (verb === 'start' && list.some((x) => x.state === 'none')) return deploy([{ st, svcs: v && st.services.length > 1 ? [v.name] : null }], 'start');
+  if (verb === 'delete') {
+    const files = host().local ? `<p>The folder <code>${DIR}/${esc(st.name)}</code> and its data stay where they are.</p>` : '';
+    const ok = await ask({ title: v && st.services.length > 1 ? `Delete ${esc(st.name)} / ${esc(v.name)}?` : `Delete ${esc(st.name)}?`, body: `<p>This removes the ${list.length > 1 ? `${list.length} containers` : 'container'}. You can start ${list.length > 1 ? 'them' : 'it'} again later.</p>${files}`, cmd: command(verb, st, v), ok: 'Delete', danger: true });
+    if (!ok) return;
+  }
+  list.forEach((x) => (x.busy = VERB[verb]));
+  refresh?.();
+  return toast(command(verb, st, v, svcs), {
+    busy: 900 + Math.random() * 700,
+    done: () => {
+      for (const x of list) {
+        delete x.busy;
+        x.since = 'now';
+        x.state = verb === 'stop' ? 'stopped' : verb === 'delete' ? 'none' : st.name === 'vaultwarden' ? 'error' : 'running';
+      }
+      if (verb === 'delete' && !host().local) { st.services = st.services.filter((x) => x.state !== 'none'); if (!st.services.length) host().stacks = stacks().filter((x) => x !== st); }
+      refresh?.();
+    },
+  });
+}
+async function deleteFolder(st) {
+  const ok = await ask({
+    title: `Delete the ${esc(st.name)} folder?`, danger: true, ok: 'Delete folder',
+    body: `<p>This erases <code>${DIR}/${esc(st.name)}</code> with its compose file and all data in it. It cannot be undone.</p><label class="field"><span>Type ${esc(st.name)} to confirm</span><input name="n" autocomplete="off"></label>`,
+    cmd: `rm -r ${DIR}/${st.name}`, check: (d) => (d.n === st.name ? '' : 'The name does not match.'),
+  });
+  if (!ok) return;
+  host().stacks = stacks().filter((x) => x !== st);
+  toast(`rm -r ${DIR}/${st.name}`);
+  location.hash === '#/' ? refresh?.() : go('/');
+}
+const SELF_CMD = `cd ${DIR}/docky && docker compose restart`;
+async function copy(t, b) {
+  try { await navigator.clipboard.writeText(t); } catch { const a = document.createElement('textarea'); a.value = t; b.after(a); a.select(); document.execCommand('copy'); a.remove(); }
+  b.textContent = 'Copied'; setTimeout(() => (b.textContent = 'Copy'), 1500);
+}
+// Docky would die halfway through, so it only shows what to type
+function selfMenu(btn, st) {
+  pop(btn, (el) => {
+    el.innerHTML = `<p>Docky cannot stop, restart or update itself. Run this on the server:</p>${[['Restart', SELF_CMD], ['Update', `cd ${DIR}/docky && docker compose pull && docker compose up -d`]].map(([t, c]) => `<div class="selfl"><b>${t}</b><button class="link" data-c="${esc(c)}">Copy</button></div><pre class="cmd">${esc(c)}</pre>`).join('')}<a class="item" href="#/s/docky/docky/logs">${icon('file')}Logs</a><a class="item" href="#/s/docky/docky/files">${icon('pen')}Files</a>`;
+    el.onclick = (e) => { const c = e.target.closest('[data-c]'); if (c) copy(c.dataset.c, c); };
+  }, { cls: 'self', align: 'end' });
+}
+function rowMenu(btn, st, v) {
+  const one = v ?? (st.services.length === 1 ? st.services[0] : null);
+  const some = (f) => (v ? f(v) : st.services.some(f));
+  const items = [];
+  if (st.self) return selfMenu(btn, st);
+  if (st.broken) items.push({ icon: 'pen', label: 'Fix compose file', run: () => go(`/s/${st.name}/${st.services[0].name}/files`) });
+  else {
+    items.push({ icon: 'play', label: 'Start', disabled: !some((x) => !isUp(x)), run: () => act('start', st, v) });
+    items.push({ icon: 'stop', label: 'Stop', disabled: !some(canStop), run: () => act('stop', st, v) });
+    items.push({ icon: 'restart', label: 'Restart', disabled: !some(canStop), run: () => act('restart', st, v) });
+  }
+  if (!st.broken) items.push({ icon: 'file', label: 'Logs', run: () => go(`/s/${st.name}/${(one ?? st.services[0]).name}/logs`) });
+  if (host().local && !st.broken) items.push({ icon: 'pen', label: 'Files', run: () => go(`/s/${st.name}/${(one ?? st.services[0]).name}/files`) });
+  if (some((x) => x.state !== 'none')) items.push({ icon: 'trash', label: 'Delete container' + (one ? '' : 's'), danger: true, run: () => act('delete', st, v) });
+  else if (host().local && st.services.every((x) => x.state === 'none')) items.push({ icon: 'trash', label: 'Delete folder', danger: true, run: () => deleteFolder(st) });
+  menu(btn, items);
+}
+
+// ---------------------------------------------------------------- top bar
+let skull = '';
+fetch('favicon.svg').then((r) => r.text()).then((t) => {
+  skull = `<svg class="skull" viewBox="5.4 -0.6 34.7 46.7" aria-hidden="true"><path d="${t.match(/class="bars" d="([^"]+)"/)[1]}"/></svg>`;
+  $$('[data-skull]').forEach((e) => (e.innerHTML = skull));
+});
+function header(route) {
+  top.hidden = false;
+  const link = (r, t) => `<a class="nav" href="#/${r}" ${route === r ? 'aria-current="page"' : ''}>${t}</a>`;
+  top.innerHTML = `<div class="bar">
+    <a class="brand" href="#/" aria-label="Docky, home"><span data-skull>${skull}</span>Docky</a>
+    <button class="hostbtn" aria-haspopup="menu" aria-expanded="false" aria-label="Host: ${esc(host().name)}"><i class="dot ${host().online ? 'running' : 'error'}"></i>${esc(host().name)}${icon('down')}</button>
+    <nav aria-label="Main"><button class="btn primary sm" data-pick="start" aria-expanded="false">Start</button><button class="btn sm" data-pick="stop" aria-expanded="false">Stop</button><span class="navs">${link('new', 'New')}${link('disk', 'Disk')}${link('hosts', 'Hosts')}${link('settings', 'Settings')}</span></nav></div>`;
+  $('.hostbtn', top).onclick = (e) => pop(e.currentTarget, (el) => {
+    for (const h of hosts) {
+      const b = document.createElement('button');
+      b.className = 'item';
+      b.setAttribute('aria-pressed', h.id === S.host);
+      if (h.id === S.host) b.dataset.first = '';
+      b.innerHTML = `<i class="dot ${h.online ? 'running' : 'error'}"></i><span>${esc(h.name)}</span><em>${h.online ? esc(h.addr) : 'offline'}</em>`;
+      b.onclick = () => { closePop(); S.host = h.id; S.q = ''; S.filter = ''; keep(); /^#?\/?$/.test(location.hash) ? render() : go('/'); };
+      el.append(b);
+    }
+  }, { cls: 'menu hosts' });
+  $$('[data-pick]', top).forEach((b) => (b.onclick = () => picker(b, b.dataset.pick)));
+}
+
+// ---------------------------------------------------------------- Start / Stop menu
+function picker(btn, mode) {
+  const sel = new Map(); // stack -> Set of services
+  const open = new Set();
+  const start = mode === 'start';
+  const usable = (st, v) => !st.broken && !st.self && (start || canStop(v));
+  const pool = stacks().filter((st) => (start ? true : st.services.some(canStop)));
+  const groups = start
+    ? [['Not running', pool.filter((st) => !st.services.every(isUp))], [host().local ? 'Running' : '', host().local ? pool.filter((st) => st.services.every(isUp)) : []]]
+    : [['', pool]];
+  pop(btn, (el) => {
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', start ? 'Start services' : 'Stop services');
+    el.innerHTML = `<label class="find">${icon('search')}<input type="search" placeholder="${start ? 'Start' : 'Stop'} what?" aria-label="Search stacks" data-first></label><div class="plist"></div><div class="pfoot"></div>`;
+    const list = $('.plist', el), foot = $('.pfoot', el), input = $('input', el);
+    const draw = (focusKey) => {
+      const q = input.value.trim().toLowerCase();
+      const box = (key, checked, some, dis) => `<input type="checkbox" data-k="${esc(key)}" ${checked ? 'checked' : ''} ${some ? 'data-some' : ''} ${dis ? 'disabled' : ''}>`;
+      list.innerHTML = groups.map(([title, sts]) => {
+        const rows = sts.filter((st) => !q || st.name.includes(q) || st.services.some((v) => v.name.includes(q))).map((st) => {
+          const can = st.services.filter((v) => usable(st, v)), on = sel.get(st.name)?.size ?? 0;
+          const up = st.services.filter(canStop).length, many = st.services.length > 1;
+          const isOpen = many && !st.broken && (open.has(st.name) || (q && !st.name.includes(q)));
+          const note = st.broken ? 'Compose file invalid' : st.self ? 'this app, use the server' : many ? `${up} of ${st.services.length} running` : status(st.services[0], st);
+          return `<div class="prow"><label>${box(st.name, can.length && on === can.length, on && on < can.length, !can.length)}<span>${esc(st.name)}</span><em>${esc(note)}</em></label>${many && !st.broken ? `<button class="ib" data-x="${esc(st.name)}" aria-expanded="${!!isOpen}" aria-label="Services of ${esc(st.name)}">${icon('chev')}</button>` : '<span class="ib"></span>'}</div>${isOpen ? st.services.map((v) => `<div class="prow sub"><label>${box(`${st.name}/${v.name}`, sel.get(st.name)?.has(v.name), false, !usable(st, v))}<span>${esc(v.name)}</span><em>${esc(status(v, st))}</em></label><span class="ib"></span></div>`).join('') : ''}`;
+        }).join('');
+        return rows ? (title ? `<p class="ptitle">${title}</p>` : '') + rows : '';
+      }).join('') || `<p class="ptitle">${q ? 'No match' : 'Nothing is running'}</p>`;
+      $$('[data-some]', list).forEach((c) => (c.indeterminate = true));
+      if (focusKey) $(`[data-k="${CSS.escape(focusKey)}"],[data-x="${CSS.escape(focusKey)}"]`, list)?.focus({ preventScroll: true });
+      const items = pick();
+      const preview = (kind) => {
+        const cmds = items.map((it) => (host().local ? (start ? cmdsOf(it, kind).join('\n') : `${inDir(it.st)} stop${target(it)}`) : `${D()} ${mode} ${(it.svcs ?? it.st.services.map((v) => v.name)).map((n) => cname(it.st, it.st.services.find((v) => v.name === n))).join(' ')}`));
+        return cmds.slice(0, 3).join('\n') + (cmds.length > 3 ? `\nand ${cmds.length - 3} more` : '');
+      };
+      const what = items.length === 1 ? esc(items[0].svcs?.length === 1 ? items[0].svcs[0] : items[0].st.name) : `${items.length} stacks`;
+      foot.innerHTML = items.length ? `<div class="pgo"><button class="btn primary" data-go="start">${start ? 'Start' : 'Stop'} ${what}</button>${start && host().local ? '<button class="btn" data-go="deploy">Pull and recreate</button>' : ''}</div><pre class="cmd">${esc(preview('start'))}</pre>` : '';
+      $$('[data-go]', foot).forEach((g) => { g.onpointerenter = g.onfocus = () => { $('.cmd', foot).textContent = preview(g.dataset.go); }; });
+    };
+    const pick = () => [...sel].filter(([, v]) => v.size).map(([n, v]) => { const st = findStack(n); return { st, svcs: v.size === st.services.length ? null : [...v] }; });
+    list.addEventListener('change', (e) => {
+      const [n, v] = e.target.dataset.k.split('/');
+      const st = findStack(n), set = sel.get(n) ?? new Set();
+      if (v) e.target.checked ? set.add(v) : set.delete(v);
+      else { set.clear(); if (e.target.checked) st.services.filter((x) => usable(st, x)).forEach((x) => set.add(x.name)); }
+      sel.set(n, set);
+      draw(e.target.dataset.k);
+    });
+    list.addEventListener('click', (e) => { const b = e.target.closest('[data-x]'); if (b) { open.has(b.dataset.x) ? open.delete(b.dataset.x) : open.add(b.dataset.x); draw(b.dataset.x); } });
+    foot.addEventListener('click', async (e) => {
+      const g = e.target.closest('[data-go]');
+      if (!g) return;
+      const items = pick();
+      closePop();
+      if (start && host().local) return deploy(items, g.dataset.go, items.length > 1);
+      for (const it of items) { act(mode, it.st, null, host().local ? it.svcs : null); await wait(120); }
+    });
+    input.oninput = () => draw();
+    draw();
+  }, { cls: 'picker' });
+}
+
+// ---------------------------------------------------------------- home
+function home() {
+  const h = host();
+  document.title = 'Docky';
+  if (!h.online) {
+    main.innerHTML = `<div class="page"><p class="empty"><b>${esc(h.name)} is not answering.</b> ${esc(h.error)} on ${esc(h.addr)}.</p><div class="rowbtns"><button class="btn sm" data-retry>Try again</button><a class="btn sm" href="#/hosts">Open Hosts</a></div></div>`;
+    $('[data-retry]').onclick = async (e) => { const b = e.currentTarget; b.innerHTML = `${spin} Trying`; await wait(1200); if (b.isConnected) b.textContent = 'Still no answer, try again'; };
+    return;
+  }
+  main.innerHTML = `<div class="page"><h1 class="sr">Services on ${esc(h.name)}</h1>
+    <div class="tools home"><label class="find">${icon('search')}<input type="search" placeholder="Search" aria-label="Search services" aria-keyshortcuts="/" value="${esc(S.q)}" data-q><kbd>/</kbd></label>
+    <div class="seg" role="group" aria-label="Show" data-filters></div><button class="link" data-all></button></div>
+    ${h.local ? '' : `<p class="note">Remote host. Containers, logs, shell, metrics and images work here. Compose files can only be edited on the machine Docky runs on.</p>`}
+    <div class="table" role="table" aria-label="Services"></div></div>`;
+  const table = $('.table');
+
+  const match = (st, v) => {
+    if (S.q && !`${st.name} ${v.name} ${v.image} ${v.ports.join(' ')}`.toLowerCase().includes(S.q)) return false;
+    if (S.filter === 'up') return isUp(v);
+    if (S.filter === 'off') return !st.broken && (v.state === 'stopped' || v.state === 'none');
+    if (S.filter === 'bad') return st.broken || v.state === 'error';
+    return true;
+  };
+  const ports = (v) => {
+    if (v.net === 'host') return '<span class="dim" title="Uses the host network">host</span>';
+    if (!v.ports.length) return '';
+    const shown = v.ports.slice(0, 2).map((p) => `<a href="#" data-port="${p.split(':')[0]}" title="${p.split(':')[0]} on the host, ${p.split(':')[1]} inside">${p.split(':')[0]}</a>`).join('');
+    return isUp(v) ? shown : `<span class="dim">${v.ports.map((p) => p.split(':')[0]).join(' ')}</span>`;
+  };
+  const metrics = (v, key) => {
+    if (!isUp(v)) return `<span class="c n"></span><span class="c n"></span><span class="c n img">${v.size ? mb(v.size) : ''}</span><span class="c n"></span><span class="c n"></span>`;
+    const net = v.net === 'host' ? '<span class="dim" title="Uses the host network, so Docker cannot count its traffic">&ndash;</span>' : null;
+    return `<span class="c n" role="cell" data-m="cpu" data-id="${key}"></span><span class="c n" role="cell" data-m="ram" data-id="${key}"></span><span class="c n img" role="cell">${mb(v.size)}</span>
+      <span class="c n dn" role="cell" ${net ? '' : `data-m="down" data-id="${key}"`}>${net ?? ''}</span><span class="c n upn" role="cell" ${net ? '' : `data-m="up" data-id="${key}"`}>${net ?? ''}</span>`;
+  };
+  const buttons = (st, v, key) => {
+    const some = (f) => (v ? f(v) : st.services.some(f));
+    const b = (verb, ic, label, dis, why) => `<button class="ib" data-act="${verb}" data-row="${key}" aria-label="${label} ${esc(key)}" title="${why || label}" ${dis ? 'disabled' : ''}>${icon(ic)}</button>`;
+    return `<span class="acts" role="cell">${st.broken || st.self ? '' : `<span class="quick">${some(canStop) ? b('stop', 'stop', 'Stop') : b('start', 'play', 'Start')}${b('restart', 'restart', 'Restart', !some(canStop))}${b('delete', 'trash', 'Delete', !some((x) => x.state !== 'none'))}</span>`}<button class="ib more" data-more data-row="${key}" aria-haspopup="menu" aria-expanded="false" aria-label="More for ${esc(key)}">${icon('more')}</button></span>`;
+  };
+  const line = (st, v, sub) => {
+    const key = `${st.name}/${v.name}`, s = dotState(v, st);
+    if (st.broken) return `<div class="row" role="row" data-s="error"><a class="name" role="cell" href="#/s/${key}/files">${dot('error')}<span>${esc(st.name)}</span></a><span class="c st err" role="cell">Compose file invalid</span><span class="why" role="cell">Line ${st.broken.line}: ${esc(st.broken.msg)} <a href="#/s/${key}/files">Fix it</a></span>${buttons(st, v, key)}</div>`;
+    return `<div class="row ${sub ? 'sub' : ''}" role="row" data-s="${s}"><a class="name" role="cell" href="#/s/${key}/logs">${dot(s)}<span>${esc(sub ? v.name : st.name)}</span>${st.self ? '<em>this app</em>' : ''}</a><span class="c st ${v.state === 'error' ? 'err' : ''}" role="cell">${esc(status(v, st))}</span>${metrics(v, key)}<span class="c ports" role="cell">${ports(v)}</span>${buttons(st, v, key)}</div>`;
+  };
+  const group = (st) => {
+    const vs = st.services.filter((v) => match(st, v));
+    if (!vs.length) return '';
+    if (st.services.length === 1) return line(st, vs[0]);
+    const shut = S.shut.has(st.name) && !S.q && !S.filter;
+    const up = st.services.filter(isUp).length, busy = st.services.some((v) => v.busy);
+    const s = busy ? 'busy' : st.services.some((v) => v.state === 'error') ? 'error' : up === st.services.length ? 'running' : up ? 'part' : st.services.every((v) => v.state === 'none') ? 'none' : 'stopped';
+    const agg = shut && up ? ['cpu', 'ram', 'img', 'down', 'up'].map((m) => (m === 'img' ? `<span class="c n img">${mb(st.services.reduce((a, v) => a + v.size, 0))}</span>` : `<span class="c n" data-m="${m}" data-sum="${st.name}"></span>`)).join('') : '<span class="gap"></span>';
+    return `<div class="row head" role="row" data-s="${s}"><button class="name" role="cell" data-fold="${esc(st.name)}" aria-expanded="${!shut}">${dot(s)}<span>${esc(st.name)}</span>${icon('chev')}</button><span class="c st" role="cell">${up === st.services.length ? `${up} running` : up ? `${up} of ${st.services.length} running` : st.services.every((v) => v.state === 'none') ? 'Not created' : `Stopped`}</span>${agg}${shut && up ? '<span></span>' : ''}${buttons(st, null, st.name)}</div>${shut ? '' : vs.map((v) => line(st, v, true)).join('')}`;
+  };
+  refresh = () => {
+    const f = document.activeElement?.dataset, fk = f?.row ? [f.act, f.row] : f?.fold ? ['fold', f.fold] : null;
+    const all = stacks().flatMap((st) => st.services.map((v) => [st, v]));
+    const cnt = { '': all.length, up: all.filter(([, v]) => isUp(v)).length, off: all.filter(([st, v]) => !st.broken && (v.state === 'stopped' || v.state === 'none')).length, bad: all.filter(([st, v]) => st.broken || v.state === 'error').length };
+    const ff = document.activeElement?.dataset?.f;
+    $('[data-filters]').innerHTML = [['', 'All'], ['up', 'Running'], ['off', 'Stopped'], ['bad', 'Problems']].filter(([k]) => k !== 'bad' || cnt.bad).map(([k, t]) => `<button data-f="${k}" aria-pressed="${S.filter === k}">${t} <small>${cnt[k]}</small></button>`).join('');
+    if (ff != null) $(`[data-f="${ff}"]`)?.focus();
+    const multi = stacks().filter((x) => x.services.length > 1);
+    const allShut = multi.every((x) => S.shut.has(x.name));
+    $('[data-all]').textContent = allShut ? 'Expand all' : 'Collapse all';
+    $('[data-all]').hidden = !multi.length || S.q || S.filter;
+    $('[data-all]').onclick = () => { multi.forEach((x) => (allShut ? S.shut.delete(x.name) : S.shut.add(x.name))); refresh(); };
+    const rows = stacks().map(group).join('');
+    table.innerHTML = `<div class="row th" role="row"><span role="columnheader">Name</span><span role="columnheader">Status</span><span class="n" role="columnheader">CPU</span><span class="n" role="columnheader">RAM</span><span class="n" role="columnheader">Image</span><span class="n" role="columnheader">Down</span><span class="n" role="columnheader">Up</span><span class="ports" role="columnheader">Ports</span><span></span></div>${rows || `<p class="empty">Nothing matches${S.q ? ` "${esc(S.q)}"` : ''}.</p>`}`;
+    paintLive();
+    if (fk) (fk[0] === 'fold' ? $(`[data-fold="${fk[1]}"]`) : $(fk[0] ? `[data-act="${fk[0]}"][data-row="${fk[1]}"]:not([disabled])` : `[data-more][data-row="${fk[1]}"]`) ?? $(`[data-more][data-row="${fk[1]}"]`))?.focus({ preventScroll: true });
+  };
+  refresh();
+  $('[data-q]').oninput = (e) => { S.q = e.target.value.trim().toLowerCase(); refresh(); };
+  $('[data-filters]').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { S.filter = b.dataset.f; b.focus(); refresh(); } };
+  const of = (key) => { const [a, b] = key.split('/'); const st = findStack(a); return [st, b ? st.services.find((v) => v.name === b) : null]; };
+  table.onclick = (e) => {
+    const p = e.target.closest('[data-port]');
+    if (p) { e.preventDefault(); return toast(`opens http://${host().local ? location.hostname : host().addr.split(':')[0]}:${p.dataset.port}`); }
+    const f = e.target.closest('[data-fold]');
+    if (f) { S.shut.has(f.dataset.fold) ? S.shut.delete(f.dataset.fold) : S.shut.add(f.dataset.fold); return refresh(); }
+    const a = e.target.closest('[data-act]');
+    if (a) return act(a.dataset.act, ...of(a.dataset.row));
+    const m = e.target.closest('[data-more]');
+    if (m) return rowMenu(m, ...of(m.dataset.row));
+    // the whole row opens the service
+    const r = e.target.closest('.row:not(.th)');
+    if (r && !e.target.closest('a,button') && !getSelection().toString()) $('.name', r).click();
+  };
+  // arrow keys walk the rows
+  table.onkeydown = (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const names = $$('.name', table), i = names.indexOf(document.activeElement.closest('.row')?.querySelector('.name'));
+    e.preventDefault();
+    names[i + (e.key === 'ArrowDown' ? 1 : -1)]?.focus();
+  };
+}
+
+// ---------------------------------------------------------------- live numbers
+const base = new WeakMap();
+function drift() {
+  for (const st of stacks()) for (const v of st.services) {
+    if (!isUp(v)) continue;
+    if (!base.has(v)) base.set(v, { cpu: v.cpu ?? 0.4, ram: v.ram ?? 90, down: v.down, up: v.up });
+    const b = base.get(v), j = (x, a) => Math.max(0, x * (1 + (Math.random() - 0.5) * a));
+    v.cpu = j(b.cpu, 0.5); v.ram = j(b.ram, 0.03); v.down = j(b.down, 0.6); v.up = j(b.up, 0.6);
+    if (v.net === 'service') { const g = st.services.find((x) => x.name === 'gluetun'); v.down = isUp(g) ? g.down : 0; v.up = isUp(g) ? g.up : 0; }
+  }
+}
+function paintLive() {
+  for (const el of $$('[data-m]')) {
+    const m = el.dataset.m;
+    let val;
+    if (el.dataset.sum) val = findStack(el.dataset.sum).services.filter(isUp).reduce((a, v) => a + v[m], 0);
+    else { const [a, b] = el.dataset.id.split('/'); const v = findStack(a)?.services.find((x) => x.name === b); if (!v || !isUp(v)) continue; val = v[m]; }
+    const html = m === 'cpu' ? pct(val) : m === 'ram' ? mb(val) : rate(val);
+    if (el._h !== html) { el._h = html; el.innerHTML = html; }
+    el.classList.toggle('low', m === 'cpu' ? val < 1 : m === 'ram' ? false : val < 10);
+  }
+}
+setInterval(() => { if (!document.hidden && !top.hidden) { drift(); paintLive(); } }, 1600);
+
+// ---------------------------------------------------------------- one service
+function service(name, svcName, tab = 'logs') {
+  const st = findStack(name), v = st?.services.find((x) => x.name === svcName);
+  if (!v) return go('/');
+  document.title = `${name} - Docky`;
+  if (st.broken && tab !== 'files') tab = 'files';
+  main.innerHTML = `<div class="page full"><div class="shead"><a class="ib" href="#/" aria-label="Back to all services">${icon('back')}</a><h1>${esc(name)}</h1><span class="sstat"></span><span class="sacts"></span></div>
+    ${st.services.length > 1 ? `<div class="seg svcs" role="group" aria-label="Service">${st.services.map((x) => `<a href="#/s/${name}/${x.name}/${tab}" ${x === v ? 'aria-current="page"' : ''}><i class="dot ${x.state}"></i>${esc(x.name)}</a>`).join('')}</div>` : ''}
+    <div class="stabs"><nav class="tabs" aria-label="Service pages">${[['logs', 'Logs'], ['shell', 'Shell'], ['files', 'Files']].map(([k, t]) => `<a href="#/s/${name}/${svcName}/${k}" ${k === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav><dl class="mets"></dl></div>
+    <section class="pane p-${tab}" aria-label="${tab}"></section></div>`;
+  const pane = $('.pane');
+  const mount = () => {
+    leave?.();
+    leave = tab === 'logs' ? mountLogs(pane, st, v) : tab === 'shell' ? mountShell(pane, st, v, () => act('start', st, v)) : mountFiles(pane, st);
+  };
+  let was = v.state;
+  refresh = () => {
+    const f = document.activeElement?.dataset?.act;
+    $('.sstat').innerHTML = `${dot(dotState(v, st))}<span class="${v.state === 'error' || st.broken ? 'err' : ''}">${esc(status(v, st))}</span>`;
+    const b = (verb, ic, t, dis, cls = '') => `<button class="btn sm ${cls}" data-act="${verb}" ${dis || v.busy ? 'disabled' : ''} >${icon(ic)}<span>${t}</span></button>`;
+    $('.sacts').innerHTML = st.self ? `<button class="btn sm" data-self aria-expanded="false">Restart or update</button>` : st.broken ? '' : `${canStop(v) ? b('stop', 'stop', 'Stop') : b('start', 'play', 'Start')}${b('restart', 'restart', 'Restart', !canStop(v))}${b('delete', 'trash', 'Delete', v.state === 'none', 'quiet')}`;
+    if (f) $(`.sacts [data-act="${f}"]:not([disabled])`)?.focus();
+    const key = `${name}/${v.name}`, m = (l, html, attr = '') => `<div><dt>${l}</dt><dd ${attr}>${html}</dd></div>`;
+    $('.mets').innerHTML = (isUp(v) ? m('CPU', '', `data-m="cpu" data-id="${key}"`) + m('RAM', '', `data-m="ram" data-id="${key}"`) + (v.net === 'host' ? m('Network', '&ndash;') : m('Down', '', `data-m="down" data-id="${key}"`) + m('Up', '', `data-m="up" data-id="${key}"`)) : '') + (v.size ? m('Image', mb(v.size), `title="${esc(v.image)}"`) : '') + (v.net === 'host' ? m('Ports', 'host') : v.ports.length ? m('Ports', v.ports.map((p) => p.split(':')[0]).join(' ')) : '');
+    paintLive();
+    if (was !== v.state && !v.busy) { was = v.state; if (tab !== 'files') mount(); }
+  };
+  refresh();
+  $('.sacts').onclick = (e) => { const sb = e.target.closest('[data-self]'); if (sb) return selfMenu(sb, st); const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, st, v); };
+  mount();
+}
+
+// ---------------------------------------------------------------- files
+function mountFiles(pane, st) {
+  if (!host().local) {
+    pane.innerHTML = `<p class="empty"><b>Files are on ${esc(host().name)}.</b> Docky edits compose files on this machine only. Logs, shell, metrics and images of this container work as usual.</p>`;
+    return null;
+  }
+  const files = filesOf(st);
+  const drafts = (st.drafts ??= {});
+  let cur = 'compose.yml', ed = null;
+  pane.innerHTML = `<div class="tree"><div class="treehead"><code>${DIR}/${esc(st.name)}</code><button class="ib" data-new aria-label="New file" title="New file">${icon('plus')}</button></div><ul></ul></div>
+    <div class="edit"><div class="edhead"><code data-path></code><button class="link" data-ren>Rename</button><button class="link" data-del>Delete</button></div><div class="edhost"></div><div class="edfoot"><button class="problem" data-prob></button><button class="btn sm" data-dep>Start</button><button class="btn primary sm" data-save>Save</button></div></div>`;
+  const tree = $('.tree ul', pane), save = $('[data-save]', pane), prob = $('[data-prob]', pane), dep = $('[data-dep]', pane);
+  const drawTree = () => {
+    const dirs = new Map(); const root = [];
+    for (const p of Object.keys(files).sort()) { const i = p.lastIndexOf('/'); if (i < 0) root.push(p); else (dirs.get(p.slice(0, i)) ?? dirs.set(p.slice(0, i), []).get(p.slice(0, i))).push(p); }
+    root.sort((a, b) => (b === 'compose.yml') - (a === 'compose.yml') || a.localeCompare(b));
+    const f = (p) => `<li><button data-f="${esc(p)}" ${p === cur ? 'aria-current="true"' : ''}>${icon('file')}<span>${esc(p.split('/').pop())}</span>${p in drafts ? '<i class="dirty" title="Not saved"></i>' : ''}</button></li>`;
+    tree.innerHTML = root.map(f).join('') + [...dirs].map(([d, ps]) => `<li class="dir"><span>${icon('folder')}${esc(d)}</span><ul>${ps.map(f).join('')}</ul></li>`).join('') + (st.name === 'immich' ? `<li class="dir"><span title="Database files, not text">${icon('folder')}postgres<em>data</em></span></li>` : '');
+  };
+  const state = () => {
+    const bad = ed.problems[0], dirty = cur in drafts, isC = kindOf(cur) === 'compose';
+    save.disabled = !!bad || !dirty;
+    dep.hidden = !isC || st.self; dep.disabled = !!bad || dirty || !!st.broken;
+    dep.title = dirty ? 'Save first' : '';
+    prob.className = `problem ${bad ? 'bad' : ''}`;
+    prob.disabled = !bad;
+    prob.innerHTML = bad ? `${icon('warn')}<span>Line ${bad.line + 1}: ${esc(bad.msg)}${ed.problems.length > 1 ? `, and ${ed.problems.length - 1} more` : ''}</span>` : `<span>${dirty ? 'Not saved' : isC ? 'Valid compose file' : ''}</span>`;
+  };
+  const openFile = (p, focus) => {
+    cur = p;
+    $('[data-path]', pane).textContent = p;
+    const isC = p === 'compose.yml';
+    for (const b of [$('[data-ren]', pane), $('[data-del]', pane)]) { b.hidden = isC; }
+    ed = null;
+    ed = createEditor($('.edhost', pane), {
+      text: drafts[p] ?? files[p], kind: kindOf(p), label: p, onSave: () => save.click(),
+      onChange: ({ text }) => { if (!ed) return; const had = p in drafts; if (text === files[p]) delete drafts[p]; else drafts[p] = text; if (had !== p in drafts) drawTree(); state(); },
+    });
+    drawTree(); state();
+    if (focus) ed.focus();
+  };
+  save.onclick = () => {
+    if (save.disabled) return;
+    files[cur] = drafts[cur]; delete drafts[cur];
+    if (kindOf(cur) === 'compose' && st.broken) { delete st.broken; refresh?.(); }
+    drawTree(); state();
+    toast(`saved ${DIR}/${st.name}/${cur}`, st.self || !st.services.some(canStop) ? {} : kindOf(cur) === 'compose' ? { action: ['Start to apply', () => deploy([{ st, svcs: null }], 'start')] } : { action: ['Restart to apply', () => act('restart', st)] });
+  };
+  dep.onclick = () => deploy([{ st, svcs: null }], 'start');
+  prob.onclick = () => ed.problems[0] && ed.goto(ed.problems[0].line);
+  tree.onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) openFile(b.dataset.f, matchMedia('(hover: hover)').matches); };
+  const nameOk = (old) => (d) => { const n = d.n.trim(); return !n ? 'Give it a name.' : /(^|\/)\.\.?(\/|$)|^\/|\/$|[^\w./ -]/.test(n) ? 'Use letters, numbers, dots, dashes and / for a folder.' : n !== old && n in files ? 'That file already exists.' : ''; };
+  $('[data-new]', pane).onclick = async () => {
+    const d = await ask({ title: 'New file', body: `<label class="field"><span>Name</span><input name="n" placeholder="config/app.conf" autocomplete="off"></label><p class="hint">In ${DIR}/${esc(st.name)}/. A / makes a folder.</p>`, ok: 'Create', check: nameOk() });
+    if (d) { files[d.n.trim()] = ''; openFile(d.n.trim(), true); }
+  };
+  $('[data-ren]', pane).onclick = async () => {
+    const old = cur;
+    const d = await ask({ title: 'Rename file', body: `<label class="field"><span>Name</span><input name="n" value="${esc(old)}" autocomplete="off"></label>`, ok: 'Rename', check: nameOk(old) });
+    const n = d?.n.trim();
+    if (!n || n === old) return;
+    files[n] = files[old]; delete files[old];
+    if (old in drafts) { drafts[n] = drafts[old]; delete drafts[old]; }
+    openFile(n);
+  };
+  $('[data-del]', pane).onclick = async () => {
+    if (!(await ask({ title: `Delete ${esc(cur)}?`, body: '<p>The file is erased from the folder. It cannot be undone.</p>', cmd: `rm ${DIR}/${st.name}/${cur}`, ok: 'Delete', danger: true }))) return;
+    delete files[cur]; delete drafts[cur];
+    openFile('compose.yml');
+  };
+  openFile(cur);
+  return null;
+}
+
+// ---------------------------------------------------------------- deploy
+let job = null;
+// kind: 'start' is up -d, 'deploy' pulls and recreates
+function deploy(items, kind = 'start', order) {
+  job = { items: items.map((it) => ({ ...it, state: 'wait', p: 0, log: [] })), kind, phase: 'order' };
+  if (location.hash === '#/deploy') render(); else go('/deploy');
+  if (!order) setTimeout(runJob, 60);
+}
+const target = (it) => (it.svcs ? ` ${it.svcs.join(' ')}` : '');
+const cmdsOf = (it, kind = job.kind) => (kind === 'start' ? [`${inDir(it.st)} up -d${target(it)}`]
+  : [`${inDir(it.st)} pull${target(it)}`, `${inDir(it.st)} up -d --force-recreate${it.svcs ? target(it) : ' --remove-orphans'}`]);
+function deployPage() {
+  document.title = 'Start - Docky';
+  if (!job) { main.innerHTML = '<div class="page"><h1>Start</h1><p class="empty">Nothing picked yet. Use Start at the top to choose stacks or services.</p></div>'; return; }
+  main.innerHTML = '<div class="page"><div class="dep"></div></div>';
+  drawJob();
+}
+function drawJob() {
+  const box = $('.dep');
+  if (!box) return;
+  const f = document.activeElement?.dataset, fk = f?.mv ? `[data-mv="${f.mv}"][data-n="${f.n}"]` : null;
+  const { items, phase } = job;
+  const done = items.filter((i) => i.state === 'done').length, failed = items.filter((i) => i.state === 'failed').length, now = items.findIndex((i) => i.state === 'pull' || i.state === 'up');
+  const pull = job.kind === 'deploy', did = pull ? 'recreated' : 'started';
+  const title = phase === 'order' ? (pull ? 'Pull and recreate' : 'Start') : phase === 'run' ? `${pull ? 'Recreating' : 'Starting'} ${Math.max(1, now + 1)} of ${items.length}` : failed ? (done ? `${done} ${did}, ${failed} failed` : `${failed} failed`) : `${done} ${did}`;
+  const sub = phase === 'order' ? 'One after the other, from the top. If one fails, the rest still go on.' : phase === 'run' ? 'You can leave this page. It keeps going.' : failed ? `${failed > 1 ? 'The failed ones were' : 'The failed one was'} skipped, with nothing changed there.` : 'Everything is up.';
+  const say = { wait: 'Waiting', pull: 'Pulling images', up: pull ? 'Recreating' : 'Starting', done: 'Done', failed: 'Failed', skip: 'Not started' };
+  box.innerHTML = `<div class="dhead"><h1>${title}</h1><p>${sub}</p></div>
+    <ol class="dlist">${items.map((it, i) => `<li data-i="${i}" data-s="${it.state}" ${phase === 'order' && items.length > 1 ? 'draggable="true"' : ''}>
+      <div class="dline">${phase === 'order' ? (items.length > 1 ? `<span class="grip" aria-hidden="true">${icon('grip')}</span>` : '') : `<span class="dst">${it.state === 'pull' || it.state === 'up' ? spin : it.state === 'done' ? icon('check') : it.state === 'failed' ? icon('x') : '<i class="dot none"></i>'}</span>`}
+      <span class="dname">${esc(it.st.name)}</span><span class="dsvc">${it.svcs ? esc(it.svcs.join(', ')) : it.st.services.length > 1 ? `all ${it.st.services.length} services` : ''}</span>
+      ${phase === 'order' ? `<span class="dbtn">${items.length > 1 ? `<button class="ib" data-mv="-1" data-n="${it.st.name}" ${i ? '' : 'disabled'} aria-label="Move ${esc(it.st.name)} up">${icon('up')}</button><button class="ib" data-mv="1" data-n="${it.st.name}" ${i < items.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(it.st.name)} down">${icon('down')}</button><button class="ib" data-rm="${i}" aria-label="Leave out ${esc(it.st.name)}">${icon('x')}</button>` : ''}</span>` : `<span class="dsay">${say[it.state]}${it.time ? ` in ${it.time} s` : ''}</span>`}</div>
+      ${phase !== 'order' && (it.state === 'pull' || it.state === 'up') ? `<div class="bar2"><i style="transform:scaleX(${it.p})"></i></div>` : ''}
+      ${phase === 'order' ? `<pre class="cmd">${esc(cmdsOf(it).join('\n'))}</pre>` : it.state === 'wait' || it.state === 'skip' ? '' : `<details ${it.state === 'failed' || it.state === 'pull' || it.state === 'up' ? 'open' : ''}><summary>${it.state === 'done' ? 'Show output' : 'Output'}</summary><pre class="out">${outHtml(it)}</pre></details>`}
+      ${phase === 'end' && it.state === 'failed' ? `<div class="rowbtns"><a class="btn sm" href="#/s/${it.st.name}/${it.st.services[0].name}/files">Open files</a><button class="btn sm" data-again="${i}">Try again</button></div>` : ''}</li>`).join('')}</ol>
+    <div class="dend">${phase === 'order' ? `<a class="btn" href="#/">Cancel</a><button class="btn primary" data-run>${pull ? 'Pull and recreate' : 'Start'} ${items.length === 1 ? esc(items[0].st.name) : `${items.length} stacks`}</button>` : phase === 'run' ? `<button class="btn" data-halt ${job.halt ? 'disabled' : ''}>${job.halt ? 'Stopping after this one' : 'Stop after this one'}</button>` : '<a class="btn primary" href="#/">Back to services</a>'}</div>`;
+  const outs = $$('.out', box); outs.forEach((o) => (o.scrollTop = o.scrollHeight));
+  if (fk) ($(`${fk}:not([disabled])`) ?? $(`[data-n="${f.n}"]:not([disabled])`))?.focus();
+  $('[data-run]')?.addEventListener('click', runJob);
+  $('[data-halt]')?.addEventListener('click', () => { job.halt = true; drawJob(); });
+  $$('[data-mv]').forEach((b) => (b.onclick = () => { const i = +b.closest('li').dataset.i, [x] = items.splice(i, 1); items.splice(i + +b.dataset.mv, 0, x); drawJob(); }));
+  $$('[data-rm]').forEach((b) => (b.onclick = () => { items.splice(+b.dataset.rm, 1); drawJob(); }));
+  $$('[data-again]').forEach((b) => (b.onclick = () => deploy([{ st: items[+b.dataset.again].st, svcs: items[+b.dataset.again].svcs }], job.kind)));
+  if (phase === 'order') $$('li[draggable]').forEach((li) => {
+    li.ondragstart = (e) => { e.dataTransfer.setData('text', li.dataset.i); e.dataTransfer.effectAllowed = 'move'; li.classList.add('drag'); };
+    li.ondragend = () => li.classList.remove('drag');
+    li.ondragover = (e) => { e.preventDefault(); li.classList.add('over'); };
+    li.ondragleave = () => li.classList.remove('over');
+    li.ondrop = (e) => { e.preventDefault(); const [x] = items.splice(+e.dataTransfer.getData('text'), 1); items.splice(+li.dataset.i, 0, x); drawJob(); };
+  });
+}
+const outHtml = (it) => it.log.map((l) => (l.startsWith('$') ? `<b>${esc(l)}</b>` : /error|denied|not found/i.test(l) ? `<span class="err">${esc(l)}</span>` : esc(l))).join('\n');
+async function runJob() {
+  const j = job;
+  if (!j || j.phase !== 'order') return;
+  j.phase = 'run';
+  const upd = (it, line) => {
+    if (line) it.log.push(line);
+    const li = $(`.dlist li[data-i="${j.items.indexOf(it)}"]`);
+    if (!li || job !== j) return;
+    const o = $('.out', li); if (o) { o.innerHTML = outHtml(it); o.scrollTop = o.scrollHeight; }
+    const b = $('.bar2 i', li); if (b) b.style.transform = `scaleX(${it.p})`;
+  };
+  const draw = () => { if (job === j) drawJob(); };
+  for (const it of j.items) {
+    if (j.halt) { it.state = 'skip'; continue; }
+    const t0 = Date.now(), vs = it.st.services.filter((v) => !it.svcs || it.svcs.includes(v.name)), cmds = cmdsOf(it);
+    const pull = j.kind === 'deploy' || vs.some((v) => v.state === 'none');
+    it.state = pull ? 'pull' : 'up';
+    draw();
+    let failed = false;
+    if (pull) {
+      upd(it, `$ ${cmds[0]}`);
+      for (const [k, v] of vs.entries()) {
+        await wait(260); upd(it, ` ${v.name} Pulling`);
+        if (it.st.failDeploy && k === 0) { await wait(700); upd(it, ` ${v.name} Error`); upd(it, `Error response from daemon: manifest for ${v.image} not found: manifest unknown`); failed = true; break; }
+        for (let s = 1; s <= 4; s++) { await wait(110 + Math.random() * 160); it.p = ((k + s / 4) / vs.length) * 0.75; upd(it); }
+        upd(it, ` ${v.name} Pulled`);
+      }
+    }
+    if (!failed) {
+      it.state = 'up'; draw(); if (cmds[1] || !pull) upd(it, `$ ${cmds.at(-1)}`);
+      for (const [k, v] of vs.entries()) { const n = cname(it.st, v); if (j.kind === 'start' && isUp(v)) { upd(it, ` Container ${n}  Running`); it.p = 1; continue; } upd(it, ` Container ${n}  ${j.kind === 'start' ? 'Starting' : 'Recreate'}`); await wait(280); upd(it, ` Container ${n}  Started`); it.p = 0.75 + ((k + 1) / vs.length) * 0.25; upd(it); v.size ||= 380; v.state = it.st.name === 'vaultwarden' ? 'error' : 'running'; v.since = 'now'; v.ram ??= 90; v.cpu ??= 0.4; }
+      await wait(200);
+    }
+    it.state = failed ? 'failed' : 'done';
+    it.time = ((Date.now() - t0) / 1000).toFixed(1);
+    draw();
+  }
+  j.phase = 'end';
+  draw();
+  if (location.hash !== '#/deploy') { refresh?.(); toast(`${j.items.filter((i) => i.state === 'done').length} done, ${j.items.filter((i) => i.state === 'failed').length} failed`, { action: ['Open report', () => go('/deploy')] }); }
+}
+
+// ---------------------------------------------------------------- new
+const BLANK = `services:
+  app:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "8088:80"
+    volumes:
+      - ./data:/usr/share/nginx/html
+`;
+const SAMPLE = `docker run -d --rm \\
+  --name=navidrome \\
+  --user 1000:1000 \\
+  -p 4533:4533 \\
+  -e ND_LOGLEVEL=info \\
+  -e ND_SCANSCHEDULE="@every 1h" \\
+  -v ./data:/data \\
+  -v /mnt/music:/music:ro \\
+  --memory 512m \\
+  deluan/navidrome:latest`;
+const N = { mode: 'run', run: SAMPLE, blank: BLANK, name: '', typed: false };
+function newPage() {
+  document.title = 'New - Docky';
+  if (!host().local) { main.innerHTML = `<div class="page"><h1>New</h1><p class="empty"><b>New services are made on this machine only.</b> ${esc(host().name)} is a remote host, and Docky does not write compose files there.</p><div class="rowbtns"><button class="btn sm" data-loc>Switch to this machine</button></div></div>`; $('[data-loc]').onclick = () => { S.host = 'local'; keep(); render(); }; return; }
+  main.innerHTML = `<div class="page full newp"><div class="nhead"><h1>New</h1><div class="seg" role="group" aria-label="Start from"><button data-mode="run">From docker run</button><button data-mode="blank">Blank compose</button></div></div>
+    <div class="ncols"><div class="nleft"><label class="cap" for="run">docker run command</label><textarea id="run" class="paste" spellcheck="false" autocapitalize="off" placeholder="Paste a docker run command"></textarea></div>
+    <div class="nright"><span class="cap">compose.yml</span><div class="edhost"></div></div></div><div class="warns" role="status"></div>
+    <div class="edfoot"><label class="folder"><span>${DIR}/</span><input aria-label="Folder name" data-name placeholder="name" autocomplete="off" spellcheck="false"><span>/compose.yml</span></label><button class="problem" data-prob></button><button class="btn sm" data-mk>Create</button><button class="btn primary sm" data-mkgo>Create and start</button></div></div>`;
+  const nameIn = $('[data-name]'), prob = $('[data-prob]'), run = $('#run');
+  let ed;
+  const err = () => {
+    const n = nameIn.value.trim();
+    if (ed.problems[0]) return `Line ${ed.problems[0].line + 1}: ${ed.problems[0].msg}`;
+    if (!n) return 'Give the folder a name';
+    if (!/^[a-z0-9][a-z0-9_-]*$/.test(n)) return 'Lower case letters, numbers and dashes only';
+    if (findStack(n)) return `${n} already exists`;
+    return '';
+  };
+  const state = () => {
+    if (!ed) return;
+    const e = N.mode === 'run' && !run.value.trim() ? ' ' : err();
+    prob.className = `problem ${e.trim() ? 'bad' : ''}`; prob.disabled = !ed.problems[0];
+    prob.innerHTML = e.trim() ? `${icon('warn')}<span>${esc(e)}</span>` : e ? '' : '<span>Valid compose file</span>';
+    $('[data-mk]').disabled = $('[data-mkgo]').disabled = !!e;
+  };
+  const conv = () => {
+    const r = convert(run.value);
+    ed.text = r.yaml || '\n';
+    if (!N.typed) nameIn.value = r.name;
+    $('.warns').innerHTML = r.error ? `<p class="bad">${icon('warn')}<span>${esc(r.error)}</span></p>` : r.warn.map((w) => `<p>${icon('warn')}<span><code>${esc(w.flag)}</code> was left out. ${esc(w.why)}</span></p>`).join('');
+    state();
+  };
+  const setMode = (m) => {
+    N.mode = m; N.typed = false;
+    $$('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === m));
+    $('.newp').dataset.mode = m;
+    $('.warns').innerHTML = '';
+    ed = null;
+    ed = createEditor($('.edhost'), { text: m === 'blank' ? N.blank : '', onChange: ({ text }) => { if (N.mode === 'blank') N.blank = text; state(); } });
+    if (m === 'run') { run.value = N.run; conv(); } else { nameIn.value = ''; state(); }
+  };
+  run.oninput = () => { N.run = run.value; conv(); };
+  nameIn.oninput = () => { N.typed = !!nameIn.value; state(); };
+  prob.onclick = () => ed.problems[0] && ed.goto(ed.problems[0].line);
+  $$('[data-mode]').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+  const create = (start) => {
+    const n = nameIn.value.trim(), text = ed.text;
+    const names = [...(text.split(/^services:\s*$/m)[1] ?? '').split(/^\S/m)[0].matchAll(/^ {2}([\w-]+):\s*$/gm)].map((m) => m[1]);
+    const st = { name: n, files: { 'compose.yml': text }, services: (names.length ? names : [n]).map((x) => { const part = text.split(new RegExp(`^  ${x}:\\s*$`, 'm'))[1]?.split(/^ {0,2}\S/m)[0] ?? ''; return { name: x, image: part.match(/image:\s*(\S+)/)?.[1] ?? '', size: 142, state: 'none', since: '', cpu: 0.6, ram: 71, down: 3, up: 2, ports: [...part.matchAll(/"(\d+:\d+)"/g)].map((m) => m[1]) }; }) };
+    host().stacks.push(st); host().stacks.sort((a, b) => a.name.localeCompare(b.name));
+    toast(`saved ${composePath(st)}`);
+    N.run = ''; N.blank = BLANK;
+    start ? deploy([{ st, svcs: null }], 'start') : go(`/s/${n}/${st.services[0].name}/files`);
+  };
+  $('[data-mk]').onclick = () => create(false);
+  $('[data-mkgo]').onclick = () => create(true);
+  setMode(N.mode);
+}
+
+// ---------------------------------------------------------------- disk
+let imgs = unusedImages.slice();
+async function diskPage() {
+  document.title = 'Disk - Docky';
+  const here = location.hash;
+  main.innerHTML = `<div class="page mid"><h1>Disk</h1><p class="empty">${spin} Asking Docker, this takes a moment</p></div>`;
+  await wait(550);
+  if (location.hash !== here || top.hidden) return;
+  if (!host().online) { main.innerHTML = `<div class="page mid"><h1>Disk</h1><p class="empty">${esc(host().name)} is not answering.</p></div>`; return; }
+  const used = new Map();
+  for (const st of stacks()) for (const v of st.services) if (v.state !== 'none' && v.size) (used.get(v.image) ?? used.set(v.image, { size: v.size, by: [] }).get(v.image)).by.push(st.services.length > 1 ? `${st.name} / ${v.name}` : st.name);
+  const local = host().local, un = local ? imgs : [], cache = local ? disk.cache.size : 0;
+  const sum = (a) => a.reduce((x, y) => x + y.size, 0);
+  const usedSize = sum([...used.values()]), unSize = sum(un), free = unSize + cache;
+  const imageRow = (name, tag, size, by) => `<div class="irow ${by ? '' : 'un'}" role="row"><span role="cell"><b>${esc(name)}</b><em>${esc(tag)}</em></span><span role="cell">${by ? esc(by) : 'Not used'}</span><span class="n" role="cell">${mb(size)}</span>${by ? '<span></span>' : `<button class="ib" data-rmi="${esc(name)}:${esc(tag)}" aria-label="Delete ${esc(name)} ${esc(tag)}" title="Delete image">${icon('trash')}</button>`}</div>`;
+  const usedGb = disk.total - disk.free;
+  main.innerHTML = `<div class="page mid"><div class="dkhead"><div><h1>Disk</h1><p>${local ? `${usedGb} GB used of ${disk.total} GB, ${disk.free} GB free. ${plain(mb(free))} can be reclaimed.` : `Docker on ${esc(host().name)}. Free disk space shows for this machine only.`}</p></div>
+    <button class="btn primary" data-clean ${free ? '' : 'disabled'}>${free ? 'Clean up' : 'Nothing to clean up'}</button></div>
+    ${local ? `<div class="meter" role="img" aria-label="${Math.round((usedGb / disk.total) * 100)} percent used"><i style="transform:scaleX(${usedGb / disk.total})"></i></div>` : ''}
+    <div class="sum" role="table" aria-label="Docker storage"><div class="srow th" role="row"><span role="columnheader">Docker uses</span><span class="n" role="columnheader">Count</span><span class="n" role="columnheader">Size</span><span class="n" role="columnheader">Reclaimable</span></div>
+    ${[['Images', used.size + un.length, usedSize + unSize, unSize], ['Build cache', local && cache ? disk.cache.n : 0, cache, cache], ['Volumes', local ? disk.volumes.n : 3, (local ? disk.volumes.size : 4.6) * 1000, 0], ['Containers', local ? disk.containers.n : 6, local ? disk.containers.size * 1000 : 210, 0]].map(([a, b, c, d]) => `<div class="srow" role="row"><span role="cell">${a}</span><span class="n" role="cell">${b}</span><span class="n" role="cell">${c ? mb(c) : '0'}</span><span class="n ${d ? '' : 'dim'}" role="cell">${d ? mb(d) : '0'}</span></div>`).join('')}</div>
+    <div class="ihead"><h2>Images</h2><div class="seg" role="group" aria-label="Show">${[['', `All <small>${used.size + un.length}</small>`], ['un', `Unused <small>${un.length}</small>`]].map(([k, t]) => `<button data-if="${k}" aria-pressed="${(diskPage.f ?? '') === k}">${t}</button>`).join('')}</div></div>
+    <div class="images" role="table" aria-label="Images"></div></div>`;
+  const list = () => {
+    const split = (i) => { const k = i.lastIndexOf(':'); return [i.slice(0, k), i.slice(k + 1)]; };
+    const rows = un.map((i) => imageRow(i.name, i.tag, i.size)).join('') + (diskPage.f ? '' : [...used].sort((a, b) => b[1].size - a[1].size).map(([n, u]) => imageRow(...split(n), u.size, u.by.join(', '))).join(''));
+    $('.images').innerHTML = rows || '<p class="empty">No unused images.</p>';
+  };
+  list();
+  $$('[data-if]').forEach((b) => (b.onclick = () => { diskPage.f = b.dataset.if; $$('[data-if]').forEach((x) => x.setAttribute('aria-pressed', x === b)); list(); }));
+  $('.images').onclick = async (e) => {
+    const b = e.target.closest('[data-rmi]'); if (!b) return;
+    const i = imgs.find((x) => `${x.name}:${x.tag}` === b.dataset.rmi);
+    if (await ask({ title: 'Delete this image?', body: `<p>${esc(i.name)} ${esc(i.tag)}, ${plain(mb(i.size))}. Nothing uses it. Docker can pull it again later.</p>`, cmd: `docker image rm ${i.name}:${i.tag}`, ok: 'Delete', danger: true })) { imgs = imgs.filter((x) => x !== i); toast(`docker image rm ${i.name}:${i.tag}`); diskPage(); }
+  };
+  $('[data-clean]').onclick = async () => {
+    const off = local ? stacks().flatMap((st) => st.services.filter((v) => v.state === 'stopped').map((v) => cname(st, v))) : [];
+    const loose = (i) => i.name === '<none>';
+    const items = [
+      ...(cache ? [['cache', 'Build cache', `${disk.cache.n} layers`, cache, true]] : []),
+      ...un.map((i, k) => [`i${k}`, loose(i) ? 'Untagged image' : i.name, loose(i) ? '4f1c9a07be21' : i.tag, i.size, loose(i)]).sort((a, b) => b[4] - a[4]),
+      ...off.map((n) => [`c:${n}`, n, 'stopped container', 2, false])];
+    const cmdFor = (names) => {
+      const im = names.filter((n) => /^i\d/.test(n)).map((n) => un[+n.slice(1)]).map((i) => (loose(i) ? '4f1c9a07be21' : `${i.name}:${i.tag}`)), co = names.filter((n) => n.startsWith('c:')).map((n) => n.slice(2));
+      return [names.includes('cache') && 'docker builder prune -af', im.length && `docker image rm ${im.join(' ')}`, co.length && `docker rm ${co.join(' ')}`].filter(Boolean).join('\n');
+    };
+    const d = await ask({
+      title: 'Clean up', wide: true, danger: true, ok: 'Delete', cmd: ' ',
+      body: `<p>Only what is ticked goes. Volumes are never deleted.</p><div class="ctop"><label class="tick"><input type="checkbox" data-every><span>Everything</span></label></div><div class="clist">${items.map(([k, a, b, s, on]) => `<label class="tick"><input type="checkbox" name="${esc(k)}" ${on ? 'checked' : ''} data-size="${s}"><span><b>${esc(a)}</b> <em>${esc(b)}</em></span><span class="n">${mb(s)}</span></label>`).join('')}</div>`,
+      onOpen: (el) => {
+        const every = $('[data-every]', el), boxes = $$('.clist input', el);
+        const upd = () => {
+          const on = boxes.filter((x) => x.checked), yes = $('[data-yes]', el);
+          every.checked = on.length === boxes.length; every.indeterminate = on.length > 0 && !every.checked;
+          yes.textContent = on.length ? `Delete ${plain(mb(on.reduce((a, x) => a + +x.dataset.size, 0)))}` : 'Nothing ticked'; yes.disabled = !on.length;
+          $('.cmd', el).textContent = cmdFor(on.map((x) => x.name)) || ' ';
+        };
+        el.addEventListener('change', (e) => { if (e.target === every) boxes.forEach((x) => (x.checked = every.checked)); upd(); });
+        upd();
+      },
+    });
+    if (!d) return;
+    const names = Object.keys(d), shown = cmdFor(names).split('\n');
+    imgs = imgs.filter((_, k) => !names.includes(`i${k}`));
+    if (d.cache) disk.cache.size = 0;
+    for (const st of stacks()) for (const v of st.services) if (names.includes(`c:${cname(st, v)}`)) v.state = 'none';
+    await toast(shown[0] + (shown.length > 1 ? `  and ${shown.length - 1} more` : ''), { busy: 1100 });
+    if (location.hash === '#/disk') diskPage();
+  };
+}
+
+// ---------------------------------------------------------------- hosts
+function hostsPage() {
+  document.title = 'Hosts - Docky';
+  main.innerHTML = `<div class="page mid"><div class="dkhead"><div><h1>Hosts</h1><p>Remote hosts get containers, logs, shell, metrics and images. Compose files are edited on this machine only.</p></div><button class="btn primary" data-add>Add host</button></div><ul class="hlist"></ul></div>`;
+  const list = () => {
+    $('.hlist').innerHTML = hosts.map((h) => `<li><i class="dot ${h.online ? 'running' : 'error'}"></i><div><b>${esc(h.name)}</b><code>${h.kind === 'tcp' ? 'tcp://' : ''}${esc(h.addr)}</code></div><span class="hinfo">${h.online ? `Docker ${h.version}, ${h.stacks.reduce((a, s) => a + s.services.filter((v) => v.state !== 'none').length, 0)} containers` : `<span class="err">${esc(h.error)}</span>`}${h.kind === 'tcp' ? (h.tls ? ', TLS' : ', no TLS') : ''}</span><span class="hbtn">${h.id === S.host ? '<span class="dim">Showing</span>' : `<button class="btn sm" data-use="${h.id}">Show</button>`}${h.local ? '' : `<button class="ib" data-ed="${h.id}" aria-label="Edit ${esc(h.name)}" title="Edit">${icon('pen')}</button><button class="ib" data-rm="${h.id}" aria-label="Remove ${esc(h.name)}" title="Remove">${icon('trash')}</button>`}</span></li>`).join('');
+  };
+  list();
+  const form = async (h) => {
+    const d = await ask({
+      title: h ? `Edit ${esc(h.name)}` : 'Add host', wide: true, ok: h ? 'Save' : 'Add host',
+      body: `<label class="field"><span>Name</span><input name="name" value="${esc(h?.name ?? '')}" placeholder="nas" autocomplete="off"></label>
+        <div class="seg" role="radiogroup" aria-label="Connect by"><label><input type="radio" name="kind" value="tcp" ${h?.kind === 'socket' ? '' : 'checked'}>TCP</label><label><input type="radio" name="kind" value="socket" ${h?.kind === 'socket' ? 'checked' : ''}>Socket</label></div>
+        <label class="field"><span data-al>Address</span><input name="addr" value="${esc(h?.addr ?? '')}" autocomplete="off" spellcheck="false"></label>
+        <div data-tcp><label class="tick"><input type="checkbox" name="tls" ${h?.tls ? 'checked' : ''}><span>Use TLS</span></label><p class="hint warn" data-plain>${icon('warn')}<span>Without TLS anyone who can reach this port controls Docker. Use it on a private network only.</span></p>
+        <div data-tls class="tls">${[['ca', 'CA certificate'], ['cert', 'Client certificate'], ['key', 'Client key']].map(([k, t]) => `<label class="field"><span>${t}</span><textarea name="${k}" rows="2" spellcheck="false" placeholder="-----BEGIN"></textarea></label>`).join('')}</div></div>
+        <p class="hint" data-sock>The socket has to be mounted into the Docky container.</p>
+        <div class="testline"><button type="button" class="btn sm" data-test>Test connection</button><span data-res role="status"></span></div>`,
+      check: (x) => (!x.name.trim() ? 'Give it a name.' : !x.addr.trim() ? 'Where is it?' : x.kind === 'tcp' && !/^[\w.\-[\]:]+:\d+$/.test(x.addr.trim()) ? 'Write the address as host:port, such as 10.0.0.20:2376.' : x.kind === 'socket' && !x.addr.startsWith('/') ? 'The socket path starts with /.' : hosts.some((o) => o !== h && o.name === x.name.trim()) ? 'That name is taken.' : ''),
+      onOpen: (el) => {
+        const upd = () => {
+          const f = new FormData($('form', el)), tcp = f.get('kind') === 'tcp', tls = f.has('tls');
+          $('[data-tcp]', el).hidden = !tcp; $('[data-sock]', el).hidden = tcp; $('[data-tls]', el).hidden = !tls; $('[data-plain]', el).hidden = tls;
+          $('[data-al]', el).textContent = tcp ? 'Address' : 'Socket path';
+          $('[name=addr]', el).placeholder = tcp ? (tls ? '10.0.0.20:2376' : '10.0.0.20:2375') : '/var/run/other-docker.sock';
+        };
+        el.addEventListener('change', upd); upd();
+        $('[data-test]', el).onclick = async () => { const r = $('[data-res]', el); if (!$('[name=addr]', el).value.trim()) { r.className = 'err'; r.textContent = 'Fill in the address first'; return; } r.className = ''; r.innerHTML = `${spin} Connecting`; await wait(900); r.innerHTML = `${icon('check')} Docker 29.10.2 answered in 4 ms`; };
+      },
+    });
+    if (!d) return;
+    const v = { name: d.name.trim(), addr: d.addr.trim(), kind: d.kind, tls: d.kind === 'tcp' && !!d.tls };
+    if (h) Object.assign(h, v); else hosts.push({ id: v.name, ...v, version: '29.10.2', online: true, stacks: [{ name: 'portal', services: [{ name: 'portal', image: 'nginx:alpine', size: 52, state: 'running', since: '3 d', cpu: 0.2, ram: 11, down: 2, up: 8, ports: ['80:80'] }] }] });
+    header('hosts'); list();
+  };
+  $('[data-add]').onclick = () => form();
+  $('.hlist').onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.use) { S.host = b.dataset.use; S.q = S.filter = ''; keep(); return go('/'); }
+    const h = hosts.find((x) => x.id === (b.dataset.ed ?? b.dataset.rm));
+    if (b.dataset.ed) return form(h);
+    if (await ask({ title: `Remove ${esc(h.name)}?`, body: '<p>Docky forgets this host. Nothing on it changes.</p>', ok: 'Remove', danger: true })) { hosts.splice(hosts.indexOf(h), 1); if (S.host === h.id) { S.host = 'local'; keep(); header('hosts'); } list(); }
+  };
+}
+
+// ---------------------------------------------------------------- settings
+function settings() {
+  document.title = 'Settings - Docky';
+  main.innerHTML = `<div class="page mid"><h1>Settings</h1>
+    <div class="set"><div><h2 id="ll">Login</h2><p data-lt></p></div><button class="switch" role="switch" aria-labelledby="ll" data-login><i></i></button></div>
+    <div class="set" data-pw><div><h2>Password</h2><p>Signed in as ${esc(S.user)}.</p></div><span class="rowbtns"><button class="btn sm" data-chg>Change password</button><button class="btn sm" data-out>Log out</button></span></div>
+    <div class="set"><div><h2>Docker folder</h2><p>Set with <code>DOCKY_DIR</code> in Docky's own compose file, so it cannot be changed here.</p></div><code class="ro">${DIR}</code></div>
+    <div class="set"><div><h2>Version</h2><p>Docky 0.1.0, Docker 29.10.2, Compose 5.8.1</p></div></div></div>`;
+  const sw = $('[data-login]');
+  const draw = () => { sw.setAttribute('aria-checked', S.login); $('[data-lt]').textContent = S.login ? 'Docky asks for a username and password.' : 'Off. Anyone who can open this page controls Docker.'; $('[data-lt]').className = S.login ? '' : 'warn'; $('[data-pw]').hidden = !S.login; };
+  draw();
+  sw.onclick = async () => {
+    if (S.login) {
+      const ok = await ask({ title: 'Turn login off?', danger: true, ok: 'Turn off', body: '<p>Anyone who can open this page will be able to control Docker on every host.</p><label class="field"><span>Your password</span><input type="password" name="p" autocomplete="current-password"></label>', check: (d) => (d.p ? '' : 'Enter your password.') });
+      if (!ok) return;
+    }
+    S.login = !S.login; keep(); draw(); sw.focus();
+  };
+  $('[data-chg]').onclick = async () => {
+    const ok = await ask({ title: 'Change password', ok: 'Change', body: `<label class="field"><span>Current password</span><input type="password" name="o" autocomplete="current-password"></label><label class="field"><span>New password</span><input type="password" name="a" autocomplete="new-password"></label><label class="field"><span>New password again</span><input type="password" name="b" autocomplete="new-password"></label>`, check: (d) => (!d.o ? 'Enter your current password.' : d.a.length < 8 ? 'Use at least 8 characters.' : d.a !== d.b ? 'The two new passwords differ.' : '') });
+    if (ok) toast('password changed');
+  };
+  $('[data-out]').onclick = () => { S.authed = false; keep(); go('/login'); };
+}
+
+// ---------------------------------------------------------------- login and first visit
+function auth(first) {
+  top.hidden = true;
+  document.title = first ? 'Welcome - Docky' : 'Log in - Docky';
+  main.innerHTML = `<div class="auth"><form novalidate><span class="big" data-skull>${skull}</span><h1>Docky</h1><p>${first ? 'Create your login.' : ''}</p>
+    <label class="field"><span>Username</span><input name="u" autocomplete="username" autocapitalize="off" spellcheck="false" value="${first ? '' : esc(S.user)}"></label>
+    <label class="field"><span>Password</span><input name="p" type="password" autocomplete="${first ? 'new-password' : 'current-password'}"></label>
+    ${first ? '<label class="field"><span>Password again</span><input name="b" type="password" autocomplete="new-password"></label>' : ''}
+    <p class="err" role="alert" hidden></p><button class="btn primary">${first ? 'Create login' : 'Log in'}</button></form>
+    <p class="mock">Mock-up: ${first ? 'any name and an 8 character password will do. <a href="#/login">See the normal login</a>' : 'any password works. <a href="#/setup">See the first visit</a>'}</p></div>`;
+  const form = $('form', main);
+  $(first ? '[name=u]' : '[name=p]', form).focus();
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(form));
+    const bad = !d.u.trim() ? 'Enter a username.' : !d.p ? 'Enter a password.' : first && d.p.length < 8 ? 'Use at least 8 characters.' : first && d.p !== d.b ? 'The two passwords differ.' : '';
+    const p = $('.err', form); p.textContent = bad; p.hidden = !bad;
+    if (bad) return;
+    S.setup = S.authed = true; S.login = first ? true : S.login; S.user = d.u.trim(); keep();
+    go('/');
+  };
+}
+
+// ---------------------------------------------------------------- router
+function render() {
+  closePop();
+  $$('dialog').forEach((d) => d.remove());
+  leave?.(); leave = null; refresh = null;
+  const [r = '', a, b, c] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if (r === 'setup' || r === 'login') return auth(r === 'setup');
+  if (!S.setup) return location.replace('#/setup');
+  if (S.login && !S.authed) return location.replace('#/login');
+  header(r);
+  ({ '': home, s: () => service(a, b, c), new: newPage, disk: diskPage, hosts: hostsPage, settings, deploy: deployPage }[r] ?? home)();
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', render);
+addEventListener('keydown', (e) => {
+  if (e.key === '/' && !e.target.closest?.('input,textarea') && !$('dialog')) { const s = $('.page input[type=search]'); if (s) { e.preventDefault(); s.focus(); s.select(); } }
+  if (e.key === 'Escape' && e.target.matches?.('.tools input[type=search]') && !e.target.value) e.target.blur();
+});
+$('[data-skip]').onclick = (e) => { e.preventDefault(); main.focus(); };
+drift();
+render();

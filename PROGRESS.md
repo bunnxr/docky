@@ -3,7 +3,7 @@
 ## Current state
 
 - Planning is done and written down. **There is no app code yet.**
-- The UI mock-up is being made in `mockup/` and waits for the user's approval.
+- The clickable UI mock-up is in `mockup/` (fake data) and waits for the user's approval.
 - **The image in the README does not exist.** `ghcr.io/OWNER/docky` can be pulled only after the first release, and after the GHCR package has been set to public by hand.
 
 ## To fill in
@@ -34,3 +34,7 @@
 ### 2026-12-31: project documents
 - Wrote CLAUDE.md, AGENTS.md, INDEX.md, PROGRESS.md, DECISIONS.md, ARCHITECTURE.md and README.md.
 - Checked against Docker 29.10.2 and Compose 5.8.1: API fields, compose file order, project names, validation cases, JSON progress. Tested the schema validator and measured the editor and terminal sizes. No containers were started.
+
+### 2026-12-31: UI mock-up
+- Added `mockup/`: every screen, clickable, with fake data. Its editor, terminal, compose checker and `docker run` converter are stand-ins.
+- No screens yet for: file changed on disk, binary or oversized files, loading older log lines.
