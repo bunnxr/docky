@@ -1,4 +1,4 @@
-import { $, $$, esc, wait, icon, spin, mb, rate, pct, plain, toast, ask, pop, closePop, menu, patch, patchList, swap, calm } from './ui.js';
+import { $, $$, esc, wait, icon, spin, mb, rate, pct, plain, toast, ask, pop, closePop, menu, bubble, patch, patchList, swap, calm } from './ui.js';
 import { hosts, DIR, unusedImages, disk, filesOf } from './data.js';
 import { createEditor, kindOf } from './editor.js';
 import { convert } from './convert.js';
@@ -91,29 +91,30 @@ async function copy(t, b) {
   b.textContent = 'Copied'; setTimeout(() => (b.textContent = 'Copy'), 1500);
 }
 // Docky would die halfway through, so it only shows what to type
-function selfMenu(btn, st) {
-  pop(btn, (el) => {
+function selfMenu(row, st, at) {
+  pop(row, (el) => {
     el.innerHTML = `<p>Docky cannot stop, restart or update itself. Run this on the server:</p>${[['Restart', SELF_CMD], ['Update', `cd ${DIR}/docky && docker compose pull && docker compose up -d`]].map(([t, c]) => `<div class="selfl"><b>${t}</b><button class="link" data-c="${esc(c)}">Copy</button></div><pre class="cmd">${esc(c)}</pre>`).join('')}<a class="item" tabindex="0" role="link" data-to="#/s/docky/docky/logs">${icon('file')}Logs</a><a class="item" tabindex="0" role="link" data-to="#/s/docky/docky/files">${icon('pen')}Files</a>`;
     el.onclick = (e) => { const c = e.target.closest('[data-c]'); if (c) copy(c.dataset.c, c); };
-  }, { cls: 'self', align: 'end' });
+  }, { cls: 'self', at });
 }
-function rowMenu(btn, st, v) {
+function rowMenu(row, st, v, at) {
   const one = v ?? (st.services.length === 1 ? st.services[0] : null);
   const some = (f) => (v ? f(v) : st.services.some(f));
   const items = [];
-  if (st.self) return selfMenu(btn, st);
-  if (st.broken) items.push({ icon: 'pen', label: 'Fix compose file', run: () => go(`/s/${sid(st)}/${st.services[0].name}/files`) });
+  if (st.self) return selfMenu(row, st, at);
+  if (st.broken) items.push({ icon: 'pen', label: 'Fix compose file', short: 'Fix', run: () => go(`/s/${sid(st)}/${st.services[0].name}/files`) });
   else {
     items.push({ icon: 'play', label: 'Start', disabled: !some((x) => !isUp(x)), run: () => act('start', st, v) });
     items.push({ icon: 'stop', label: 'Stop', disabled: !some(canStop), run: () => act('stop', st, v) });
     items.push({ icon: 'restart', label: 'Restart', disabled: !some(canStop), run: () => act('restart', st, v) });
   }
-  if (undoable(st).length) items.push({ icon: 'undo', label: 'Undo update', run: () => undoUpdate(st) });
+  if (undoable(st).length) items.push({ icon: 'undo', label: 'Undo update', short: 'Undo', run: () => undoUpdate(st) });
   if (!st.broken) items.push({ icon: 'file', label: 'Logs', run: () => go(`/s/${sid(st)}/${(one ?? st.services[0]).name}/logs`) });
   if (st.host.local && !st.broken) items.push({ icon: 'pen', label: 'Files', run: () => go(`/s/${st.name}/${(one ?? st.services[0]).name}/files`) });
-  if (some((x) => x.state !== 'none')) items.push({ icon: 'trash', label: 'Delete container' + (one ? '' : 's'), danger: true, run: () => act('delete', st, v) });
-  else if (st.host.local && st.services.every((x) => x.state === 'none')) items.push({ icon: 'trash', label: 'Delete folder', danger: true, run: () => deleteFolder(st) });
-  menu(btn, items);
+  if (some((x) => x.state !== 'none')) items.push({ icon: 'trash', label: 'Delete container' + (one ? '' : 's'), short: 'Delete', danger: true, run: () => act('delete', st, v) });
+  else if (st.host.local && st.services.every((x) => x.state === 'none')) items.push({ icon: 'trash', label: 'Delete folder', short: 'Delete', danger: true, run: () => deleteFolder(st) });
+  if (at.touch) return bubble(row, items.filter((x) => !x.disabled), at);
+  menu(row, items, at);
 }
 
 // ---------------------------------------------------------------- top bar
@@ -200,7 +201,7 @@ function home() {
   const buttons = (st, v, key) => {
     const some = (f) => (v ? f(v) : st.services.some(f));
     const b = (verb, ic, label, dis, why) => `<button class="ib" data-act="${verb}" data-row="${key}" aria-label="${label} ${esc(key)}" title="${why || label}" ${dis ? 'disabled' : ''}>${icon(ic)}</button>`;
-    return `<span class="acts" role="cell">${st.broken || st.self ? '' : `<span class="quick">${some(canStop) ? b('stop', 'stop', 'Stop') : b('start', 'play', 'Start')}${b('restart', 'restart', 'Restart', !some(canStop))}${b('delete', 'trash', 'Delete', !some((x) => x.state !== 'none'))}</span>`}<button class="ib more" data-more data-row="${key}" aria-haspopup="menu" aria-expanded="false" aria-label="More for ${esc(key)}">${icon('more')}</button></span>`;
+    return `<span class="acts" role="cell">${st.broken || st.self ? '' : `<span class="quick">${some(canStop) ? b('stop', 'stop', 'Stop') : b('start', 'play', 'Start')}${b('restart', 'restart', 'Restart', !some(canStop))}${b('delete', 'trash', 'Delete', !some((x) => x.state !== 'none'))}</span>`}</span>`;
   };
   const line = (st, v, sub, name = sub ? v.name : st.name) => {
     const key = `${sid(st)}/${v.name}`, s = dotState(v, st);
@@ -241,7 +242,7 @@ function home() {
     patchList(table, `${hs.some((h) => h.online) ? `<div class="row th" role="row" data-k="th"><span role="columnheader">Name</span><span role="columnheader">Status</span><span class="n" role="columnheader">CPU</span><span class="n" role="columnheader">RAM</span><span class="n" role="columnheader">Image</span><span class="n" role="columnheader">Down</span><span class="n" role="columnheader">Up</span><span class="ports" role="columnheader">Ports</span><span></span></div>` : ''}${rows}`);
     outEnd();
     paintLive();
-    if (fk) (fk[0] === 'fold' ? $(`[data-fold="${fk[1]}"]`) : $(fk[0] ? `[data-act="${fk[0]}"][data-row="${fk[1]}"]:not([disabled])` : `[data-more][data-row="${fk[1]}"]`) ?? $(`[data-more][data-row="${fk[1]}"]`))?.focus({ preventScroll: true });
+    if (fk) (fk[0] === 'fold' ? $(`[data-fold="${fk[1]}"]`) : $(`[data-act="${fk[0]}"][data-row="${fk[1]}"]:not([disabled])`) ?? $(`.row[data-k="${fk[1]}"] .name`))?.focus({ preventScroll: true });
   };
   refresh();
   const of = (key) => { const [a, b] = key.split('/'); const st = findStack(a); return [st, b ? st.services.find((v) => v.name === b) : null]; };
@@ -254,12 +255,47 @@ function home() {
     if (i) { open = !open; return refresh(); }
     const a = e.target.closest('[data-act]');
     if (a) return act(a.dataset.act, ...of(a.dataset.row));
-    const m = e.target.closest('[data-more]');
-    if (m) return rowMenu(m, ...of(m.dataset.row));
     // the whole row opens the service
     const r = e.target.closest('.row:not(.th)');
     if (r && !e.target.closest('a,button') && !getSelection().toString()) $('.name', r).click();
   };
+  // A row's menu: right click (or the menu key) on a PC, hold on a phone. iPhones send no contextmenu event, so the hold is timed here.
+  const openMenu = (row, x, y, touch) => {
+    const n = $('.name', row), b = row.getBoundingClientRect();
+    if (y < b.top || y > b.bottom || !x) { const q = n.getBoundingClientRect(); x = q.left; y = q.bottom; }
+    return rowMenu(n, ...of(row.dataset.k), { x, y, touch });
+  };
+  const rowAt = (e) => e.target.closest('.row:not(.th, .inact)');
+  let hold = 0, held = false, from, press, slide;
+  const drop = () => { clearTimeout(hold); press?.classList.remove('press'); press = null; };
+  const holdAt = (row, x, y) => { drop(); held = true; slide = openMenu(row, x, y, true); };
+  table.oncontextmenu = (e) => {
+    const row = rowAt(e);
+    if (!row) return;
+    e.preventDefault();
+    if (held) return;
+    if (e.pointerType === 'touch') holdAt(row, e.clientX, e.clientY); else openMenu(row, e.clientX, e.clientY);
+  };
+  table.onpointerdown = (e) => {
+    if (!e.isPrimary) return;
+    drop(); held = false; slide = null;
+    const row = rowAt(e);
+    if (e.pointerType !== 'touch' || !row) return;
+    from = e; press = row;
+    row.classList.add('press');
+    hold = setTimeout(() => (row.isConnected ? holdAt(row, from.clientX, from.clientY) : drop()), 380);
+  };
+  table.onpointermove = (e) => {
+    if (!from || !e.isPrimary || e.pointerType !== 'touch') return;
+    if (Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < 10) return;
+    if (held) slide?.move(e.clientX, e.clientY); else drop();
+  };
+  table.onpointerup = (e) => { if (!e.isPrimary) return; drop(); const s = slide; slide = null; s?.up(); };
+  table.onpointercancel = () => { drop(); slide = null; };
+  // the list stays still while the finger slides over the bubble
+  table.addEventListener('touchmove', (e) => { if (held && e.cancelable) e.preventDefault(); }, { passive: false });
+  // letting go after a hold is not a tap
+  table.addEventListener('click', (e) => { if (held && e.detail) { held = false; e.preventDefault(); e.stopPropagation(); } }, true);
   // arrow keys walk the rows
   table.onkeydown = (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

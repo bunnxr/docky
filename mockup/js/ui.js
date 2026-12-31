@@ -9,7 +9,6 @@ const paths = {
   restart: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3v4.5h-4.5"/>',
   undo: '<path d="M8.5 4.5 4 9l4.5 4.5"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11h-3"/>',
   trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7"/>',
-  more: '<path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
   up: '<path d="m6 15 6-6 6 6"/>',
@@ -144,23 +143,25 @@ export function ask({ title, body = '', cmd, ok = 'OK', danger, okDisabled, wide
   });
 }
 
-// ---- pop-up menu under a button ----
+// ---- pop-up menu under a button, or at a point (`at`: right click, hold) ----
 let openPop = null;
-export function pop(anchor, build, { cls = '', align = 'start', onClose } = {}) {
-  if (openPop?.anchor === anchor) { openPop.close(); return null; }
+export function pop(anchor, build, { cls = '', align = 'start', at, onClose } = {}) {
+  if (!at && openPop?.anchor === anchor) { openPop.close(); return null; }
   openPop?.close();
   const el = document.createElement('div');
   el.className = `pop ${cls}`;
   build(el);
   document.body.append(el);
-  anchor.setAttribute('aria-expanded', 'true');
+  if (!at) anchor.setAttribute('aria-expanded', 'true');
   const place = () => {
-    const r = anchor.getBoundingClientRect();
+    const r = at ? { left: at.x, right: at.x, top: at.y + 6, bottom: at.y - 6 } : anchor.getBoundingClientRect();
     const w = el.offsetWidth, h = el.offsetHeight;
-    let x = align === 'end' ? r.right - w : r.left;
+    let x = align === 'end' && !at ? r.right - w : r.left;
     x = Math.max(12, Math.min(x, innerWidth - w - 12));
-    let y = r.bottom + 8;
+    if (at?.up) x = Math.max(8, Math.min(at.x - w / 2, innerWidth - w - 8));
+    let y = at?.up ? (at.y - h - 26 > 8 ? at.y - h - 26 : at.y + 34) : r.bottom + 8;
     if (y + h > innerHeight - 12) y = r.top - h - 8 > 12 ? r.top - h - 8 : Math.max(12, innerHeight - h - 12);
+    if (at) el.style.transformOrigin = `${at.x - x}px ${y < at.y ? '100%' : '0'}`;
     el.style.left = `${x}px`; el.style.top = `${y}px`;
   };
   place();
@@ -168,14 +169,19 @@ export function pop(anchor, build, { cls = '', align = 'start', onClose } = {}) 
     if (openPop?.el !== el) return;
     openPop = null;
     fadeOut(el);
-    anchor.setAttribute('aria-expanded', 'false');
+    if (!at) anchor.setAttribute('aria-expanded', 'false');
+    removeEventListener('wheel', out, true);
     removeEventListener('pointerdown', out, true);
     removeEventListener('keydown', key, true);
     removeEventListener('resize', place);
     if (focus && anchor.isConnected) anchor.focus();
     onClose?.();
   };
-  const out = (e) => { if (!el.contains(e.target) && !anchor.contains(e.target)) close(); };
+  const out = (e) => {
+    if (el.contains(e.target) || (!at && anchor.contains(e.target))) return;
+    close();
+    if (at && e.type === 'pointerdown' && e.button === 0) eatClick();
+  };
   const key = (e) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
     if (e.key === 'Tab' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -187,15 +193,24 @@ export function pop(anchor, build, { cls = '', align = 'start', onClose } = {}) 
     }
   };
   addEventListener('pointerdown', out, true);
+  if (at) addEventListener('wheel', out, { capture: true, passive: true });
   addEventListener('keydown', key, true);
   addEventListener('resize', place);
   openPop = { el, anchor, close };
-  ($('[data-first]', el) ?? $('button:not([disabled]),input', el))?.focus({ preventScroll: true });
+  // opened by touch: focus the box itself, or iPhones draw a ring around the first button
+  if (at?.touch) { el.tabIndex = -1; el.focus({ preventScroll: true }); } else ($('[data-first]', el) ?? $('button:not([disabled]),input', el))?.focus({ preventScroll: true });
   return openPop;
+}
+// The click that closes a right-click menu must not also open the row below it
+function eatClick() {
+  const eat = (e) => { if (e.detail) { e.preventDefault(); e.stopPropagation(); } end(); };
+  const end = () => { removeEventListener('click', eat, true); removeEventListener('pointerdown', end, true); removeEventListener('pointercancel', end, true); };
+  addEventListener('click', eat, true);
+  setTimeout(() => addEventListener('pointerdown', end, true)); addEventListener('pointercancel', end, true);
 }
 export const closePop = () => openPop?.close();
 
-export function menu(anchor, items) {
+export function menu(anchor, items, at) {
   pop(anchor, (el) => {
     el.setAttribute('role', 'menu');
     for (const it of items) {
@@ -207,5 +222,37 @@ export function menu(anchor, items) {
       b.onclick = () => { closePop(); it.run(); };
       el.append(b);
     }
-  }, { cls: 'menu', align: 'end' });
+  }, { cls: 'menu', align: 'end', at });
+}
+
+// ---- touch: a bubble of actions above the finger. Slide onto one and let go, or let go first and tap ----
+const buzz = (ms) => { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms); };
+export function bubble(anchor, items, at) {
+  let on = null, was = false, spots, box;
+  const p = pop(anchor, (el) => {
+    el.setAttribute('role', 'menu');
+    items.forEach((it, i) => {
+      const b = document.createElement('button');
+      b.setAttribute('role', 'menuitem');
+      b.setAttribute('aria-label', it.label);
+      b.className = it.danger ? 'danger' : '';
+      b.dataset.i = it.icon;
+      b.style.setProperty('--i', i);
+      b.innerHTML = `<i>${icon(it.icon)}</i><span>${esc(it.short ?? it.label)}</span>`;
+      b.onclick = () => { closePop(); it.run(); };
+      el.append(b);
+    });
+  }, { cls: 'bub', at: { ...at, up: true } });
+  buzz(12);
+  const mark = (b) => { if (b === on) return; on?.classList.remove('on'); on = b; if (b) { b.classList.add('on'); was = true; buzz(6); } };
+  return {
+    // Positions are read once: they do not change while the finger is down
+    move(x, y) {
+      if (openPop !== p) return;
+      if (!box) { const l = p.el.offsetLeft, t = p.el.offsetTop; box = { l, t, r: l + p.el.offsetWidth, b: t + p.el.offsetHeight }; spots = [...p.el.children].map((b) => [b, l + b.offsetLeft + b.offsetWidth / 2]); }
+      const near = y > box.t - 44 && y < box.b + 14 && x > box.l - 24 && x < box.r + 24;
+      mark(near ? spots.reduce((a, b) => (Math.abs(b[1] - x) < Math.abs(a[1] - x) ? b : a))[0] : null);
+    },
+    up() { if (openPop !== p) return; if (on) on.click(); else if (was) closePop(); },
+  };
 }
