@@ -489,6 +489,9 @@ Usage { count, active, size, reclaimable }
 
 - Plain JavaScript and Svelte 5, one small store that applies patches, client routes through the History API: `/`, `/stack/{s}/files`, `/c/{h}/{c}/logs`, `/c/{h}/{c}/shell`, `/disk`, `/hosts`, `/settings`. New and Start/Stop are dialogs.
 - Top buttons: Start, Stop, New, Disk, Hosts, Settings. Start and Stop list stacks and services; Start can run plainly (`start`) or "Pull and recreate" (`deploy`) with an order.
+- Home lists the containers of every machine together, grouped under each machine's name, this machine first. One picker above the list ("All machines", or one machine) narrows it; the choice is kept in the browser. No search box and no All/Running/Stopped/Problems filter. A machine that does not answer shows its name and the error.
+- Start and Stop follow the picker and name the machine beside a remote stack. "Pull and recreate" needs a compose file, so it is offered only when everything ticked is on this machine. Disk shows one machine at a time, with the same picker.
+- The header shows the name "Docky" as text, without a logo. The skull is only the favicon.
 - Look: `#242424`, Space Grotesk and Roboto Mono (self-hosted, latin only, preloaded), white accent, skull favicon from the portfolio. The approved mock-up decides the details.
 - Lazy chunks: editor (CodeMirror, yaml, validator), terminal (xterm). Load them on hover or focus of the tab, so opening feels instant.
 - Logs draw only the visible lines. Level colours come from JSON fields (`level`, `severity`, `lvl`) or words near the start of the line; otherwise no colour. Colour is never the only sign.

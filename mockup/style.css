@@ -101,8 +101,6 @@ input[type=checkbox]:disabled { opacity: .35; cursor: default; }
 #top { position: sticky; top: 0; z-index: 10; background: var(--bg); }
 .bar { max-width: 1320px; margin: 0 auto; padding: 0 var(--pad); height: 68px; display: flex; align-items: center; gap: 10px; }
 .brand { display: flex; align-items: center; gap: 11px; font: 600 20px/1 var(--display); letter-spacing: -.02em; text-decoration: none; margin-right: 12px; }
-.skull { width: 23px; height: 31px; display: block; fill: #fff; }
-.brand > span { width: 23px; height: 31px; }
 .hostbtn { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 0 8px; color: var(--muted); font-weight: 500; font-size: 14px; border-radius: 8px; }
 .hostbtn .i { width: 14px; height: 14px; }
 @media (hover: hover) { .hostbtn:hover { color: #fff; } }
@@ -118,6 +116,11 @@ input[type=checkbox]:disabled { opacity: .35; cursor: default; }
 .tools { display: flex; align-items: center; gap: 14px; }
 .tools .find { width: 260px; }
 .tools.home { margin-bottom: 12px; } .tools.home .link { margin-left: auto; }
+.hostbtn .dot.blank, .item .dot.blank { visibility: hidden; }
+.tools.home .hostbtn { margin-left: -8px; font-size: 15px; color: #fff; }
+.mach { display: flex; align-items: baseline; gap: 12px; padding: 22px 0 6px; font: 500 14px/1.4 var(--display); }
+.mach b { font-weight: 600; color: var(--muted); } .row.th + .mach { padding-top: 8px; }
+.prow small { color: var(--muted); font-size: 12.5px; margin-left: 5px; } .onhost { color: var(--muted); font-size: 15px; } .dtitle { display: flex; align-items: center; gap: 10px; }
 .note { margin-bottom: 12px; }
 
 /* ---- home table ---- */
@@ -317,7 +320,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 14px; padding
 
 /* ---- login ---- */
 .auth { min-height: 100dvh; display: grid; place-content: center; justify-items: center; padding: 30px 20px; gap: 34px; animation: in .3s var(--ease); }
-.auth form { width: min(320px, 100vw - 40px); display: grid; gap: 14px; } .big { width: 58px; height: 78px; margin: 0 auto; } .big .skull { width: 58px; height: 78px; }
+.auth form { width: min(320px, 100vw - 40px); display: grid; gap: 14px; }
 .auth h1 { text-align: center; } .auth form > p:not(.err) { text-align: center; color: var(--muted); margin: -8px 0 8px; } .auth .btn { margin-top: 6px; min-height: 46px; } .mock { font-size: 13px; color: var(--muted); text-align: center; } .mock a { text-underline-offset: 3px; }
 
 /* ---- smaller screens ---- */

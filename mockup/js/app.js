@@ -7,11 +7,15 @@ import { mountShell, cname } from './terminal.js';
 
 // ---------------------------------------------------------------- state
 const saved = JSON.parse(localStorage.getItem('docky-mock') ?? '{}');
-const S = { setup: false, authed: false, login: true, user: 'admin', host: 'local', ...saved, q: '', filter: '', shut: new Set(['nextcloud', 'paperless']) };
-const keep = () => localStorage.setItem('docky-mock', JSON.stringify({ setup: S.setup, authed: S.authed, login: S.login, user: S.user, host: S.host }));
-const host = () => hosts.find((h) => h.id === S.host) ?? hosts[0];
-const stacks = () => host().stacks;
-const findStack = (n) => stacks().find((x) => x.name === n);
+const S = { setup: false, authed: false, login: true, user: 'admin', show: 'all', ...saved, shut: new Set(['nextcloud', 'paperless']) };
+const keep = () => localStorage.setItem('docky-mock', JSON.stringify({ setup: S.setup, authed: S.authed, login: S.login, user: S.user, show: S.show }));
+// every stack knows its machine; its id is unique across machines
+const allStacks = () => hosts.flatMap((h) => h.stacks.map((st) => { st.host = h; return st; }));
+const shown = () => hosts.filter((h) => S.show === 'all' || h.id === S.show);
+const stacks = () => { const hs = shown(); return allStacks().filter((st) => hs.includes(st.host)); };
+const sid = (st) => (st.host.local ? st.name : `${st.host.id}:${st.name}`);
+const findStack = (id) => allStacks().find((x) => sid(x) === id);
+const homeHost = () => hosts.find((h) => h.local);
 const main = $('#main'), top = $('#top');
 const go = (r) => { location.hash = r; };
 let leave = null; // the open page's clean-up
@@ -21,7 +25,7 @@ const isUp = (v) => v.state === 'running';
 const canStop = (v) => v.state === 'running' || v.state === 'error';
 const inDir = (st) => `cd ${DIR}/${st.name} && docker compose`;
 const composePath = (st) => `${DIR}/${st.name}/compose.yml`;
-const D = () => (host().local ? 'docker' : host().kind === 'tcp' ? `docker -H tcp://${host().addr}` : `docker -H unix://${host().addr}`);
+const D = ({ host: h }) => (h.local ? 'docker' : `docker -H ${h.kind === 'tcp' ? 'tcp' : 'unix'}://${h.addr}`);
 
 function status(v, st) {
   if (v.busy) return `${v.busy}`;
@@ -38,8 +42,8 @@ const dot = (s) => (s === 'busy' ? spin : `<i class="dot ${s}"></i>`);
 const VERB = { start: 'Starting', stop: 'Stopping', restart: 'Restarting', delete: 'Deleting' };
 function command(verb, st, v, svcs) {
   if (svcs) return `${inDir(st)} ${verb} ${svcs.join(' ')}`;
-  if (v) return { start: `${D()} start ${cname(st, v)}`, stop: `${D()} stop ${cname(st, v)}`, restart: `${D()} restart ${cname(st, v)}`, delete: `${D()} rm -f ${cname(st, v)}` }[verb];
-  if (!host().local) return `${D()} ${verb === 'delete' ? 'rm -f' : verb} ${st.services.map((x) => cname(st, x)).join(' ')}`;
+  if (v) return { start: `${D(st)} start ${cname(st, v)}`, stop: `${D(st)} stop ${cname(st, v)}`, restart: `${D(st)} restart ${cname(st, v)}`, delete: `${D(st)} rm -f ${cname(st, v)}` }[verb];
+  if (!st.host.local) return `${D(st)} ${verb === 'delete' ? 'rm -f' : verb} ${st.services.map((x) => cname(st, x)).join(' ')}`;
   return `${inDir(st)} ${verb === 'delete' ? 'down' : verb === 'start' ? 'up -d' : verb}`;
 }
 async function act(verb, st, v, svcs) {
@@ -48,7 +52,7 @@ async function act(verb, st, v, svcs) {
   if (!list.length) return;
   if (verb === 'start' && list.some((x) => x.state === 'none')) return deploy([{ st, svcs: v && st.services.length > 1 ? [v.name] : null }], 'start');
   if (verb === 'delete') {
-    const files = host().local ? `<p>The folder <code>${DIR}/${esc(st.name)}</code> and its data stay where they are.</p>` : '';
+    const files = st.host.local ? `<p>The folder <code>${DIR}/${esc(st.name)}</code> and its data stay where they are.</p>` : '';
     const ok = await ask({ title: v && st.services.length > 1 ? `Delete ${esc(st.name)} / ${esc(v.name)}?` : `Delete ${esc(st.name)}?`, body: `<p>This removes the ${list.length > 1 ? `${list.length} containers` : 'container'}. You can start ${list.length > 1 ? 'them' : 'it'} again later.</p>${files}`, cmd: command(verb, st, v), ok: 'Delete', danger: true });
     if (!ok) return;
   }
@@ -62,7 +66,7 @@ async function act(verb, st, v, svcs) {
         x.since = 'now';
         x.state = verb === 'stop' ? 'stopped' : verb === 'delete' ? 'none' : st.name === 'vaultwarden' ? 'error' : 'running';
       }
-      if (verb === 'delete' && !host().local) { st.services = st.services.filter((x) => x.state !== 'none'); if (!st.services.length) host().stacks = stacks().filter((x) => x !== st); }
+      if (verb === 'delete' && !st.host.local) { st.services = st.services.filter((x) => x.state !== 'none'); if (!st.services.length) st.host.stacks = st.host.stacks.filter((x) => x !== st); }
       refresh?.();
     },
   });
@@ -74,7 +78,7 @@ async function deleteFolder(st) {
     cmd: `rm -r ${DIR}/${st.name}`, check: (d) => (d.n === st.name ? '' : 'The name does not match.'),
   });
   if (!ok) return;
-  host().stacks = stacks().filter((x) => x !== st);
+  st.host.stacks = st.host.stacks.filter((x) => x !== st);
   toast(`rm -r ${DIR}/${st.name}`);
   location.hash === '#/' ? refresh?.() : go('/');
 }
@@ -95,44 +99,43 @@ function rowMenu(btn, st, v) {
   const some = (f) => (v ? f(v) : st.services.some(f));
   const items = [];
   if (st.self) return selfMenu(btn, st);
-  if (st.broken) items.push({ icon: 'pen', label: 'Fix compose file', run: () => go(`/s/${st.name}/${st.services[0].name}/files`) });
+  if (st.broken) items.push({ icon: 'pen', label: 'Fix compose file', run: () => go(`/s/${sid(st)}/${st.services[0].name}/files`) });
   else {
     items.push({ icon: 'play', label: 'Start', disabled: !some((x) => !isUp(x)), run: () => act('start', st, v) });
     items.push({ icon: 'stop', label: 'Stop', disabled: !some(canStop), run: () => act('stop', st, v) });
     items.push({ icon: 'restart', label: 'Restart', disabled: !some(canStop), run: () => act('restart', st, v) });
   }
-  if (!st.broken) items.push({ icon: 'file', label: 'Logs', run: () => go(`/s/${st.name}/${(one ?? st.services[0]).name}/logs`) });
-  if (host().local && !st.broken) items.push({ icon: 'pen', label: 'Files', run: () => go(`/s/${st.name}/${(one ?? st.services[0]).name}/files`) });
+  if (!st.broken) items.push({ icon: 'file', label: 'Logs', run: () => go(`/s/${sid(st)}/${(one ?? st.services[0]).name}/logs`) });
+  if (st.host.local && !st.broken) items.push({ icon: 'pen', label: 'Files', run: () => go(`/s/${st.name}/${(one ?? st.services[0]).name}/files`) });
   if (some((x) => x.state !== 'none')) items.push({ icon: 'trash', label: 'Delete container' + (one ? '' : 's'), danger: true, run: () => act('delete', st, v) });
-  else if (host().local && st.services.every((x) => x.state === 'none')) items.push({ icon: 'trash', label: 'Delete folder', danger: true, run: () => deleteFolder(st) });
+  else if (st.host.local && st.services.every((x) => x.state === 'none')) items.push({ icon: 'trash', label: 'Delete folder', danger: true, run: () => deleteFolder(st) });
   menu(btn, items);
 }
 
 // ---------------------------------------------------------------- top bar
-let skull = '';
-fetch('favicon.svg').then((r) => r.text()).then((t) => {
-  skull = `<svg class="skull" viewBox="5.4 -0.6 34.7 46.7" aria-hidden="true"><path d="${t.match(/class="bars" d="([^"]+)"/)[1]}"/></svg>`;
-  $$('[data-skull]').forEach((e) => (e.innerHTML = skull));
-});
 function header(route) {
   top.hidden = false;
   const link = (r, t) => `<a class="nav" href="#/${r}" ${route === r ? 'aria-current="page"' : ''}>${t}</a>`;
   top.innerHTML = `<div class="bar">
-    <a class="brand" href="#/" aria-label="Docky, home"><span data-skull>${skull}</span>Docky</a>
-    <button class="hostbtn" aria-haspopup="menu" aria-expanded="false" aria-label="Host: ${esc(host().name)}"><i class="dot ${host().online ? 'running' : 'error'}"></i>${esc(host().name)}${icon('down')}</button>
+    <a class="brand" href="#/" aria-label="Docky, home">Docky</a>
     <nav aria-label="Main"><button class="btn primary sm" data-pick="start" aria-expanded="false">Start</button><button class="btn sm" data-pick="stop" aria-expanded="false">Stop</button><span class="navs">${link('new', 'New')}${link('disk', 'Disk')}${link('hosts', 'Hosts')}${link('settings', 'Settings')}</span></nav></div>`;
-  $('.hostbtn', top).onclick = (e) => pop(e.currentTarget, (el) => {
-    for (const h of hosts) {
+  $$('[data-pick]', top).forEach((b) => (b.onclick = () => picker(b, b.dataset.pick)));
+}
+
+// Machine picker: a button that opens the list of machines
+const hostBtn = (id) => { const h = hosts.find((x) => x.id === id); return `<button class="hostbtn" aria-haspopup="menu" aria-expanded="false" aria-label="Machine: ${h ? esc(h.name) : 'all'}">${h ? `<i class="dot ${h.online ? 'running' : 'error'}"></i>` : ''}<span>${h ? esc(h.name) : 'All machines'}</span>${icon('down')}</button>`; };
+function hostMenu(btn, cur, all, pick) {
+  pop(btn, (el) => {
+    for (const h of [...(all ? [{ id: 'all', name: 'All machines' }] : []), ...hosts]) {
       const b = document.createElement('button');
       b.className = 'item';
-      b.setAttribute('aria-pressed', h.id === S.host);
-      if (h.id === S.host) b.dataset.first = '';
-      b.innerHTML = `<i class="dot ${h.online ? 'running' : 'error'}"></i><span>${esc(h.name)}</span><em>${h.online ? esc(h.addr) : 'offline'}</em>`;
-      b.onclick = () => { closePop(); S.host = h.id; S.q = ''; S.filter = ''; keep(); /^#?\/?$/.test(location.hash) ? render() : go('/'); };
+      b.setAttribute('aria-pressed', h.id === cur);
+      if (h.id === cur) b.dataset.first = '';
+      b.innerHTML = `<i class="dot ${h.id === 'all' ? 'blank' : h.online ? 'running' : 'error'}"></i><span>${esc(h.name)}</span><em>${h.id === 'all' ? '' : h.online ? esc(h.addr) : 'offline'}</em>`;
+      b.onclick = () => { closePop(); pick(h.id); $('.hostbtn')?.focus(); };
       el.append(b);
     }
   }, { cls: 'menu hosts' });
-  $$('[data-pick]', top).forEach((b) => (b.onclick = () => picker(b, b.dataset.pick)));
 }
 
 // ---------------------------------------------------------------- Start / Stop menu
@@ -141,9 +144,9 @@ function picker(btn, mode) {
   const open = new Set();
   const start = mode === 'start';
   const usable = (st, v) => !st.broken && !st.self && (start || canStop(v));
-  const pool = stacks().filter((st) => (start ? true : st.services.some(canStop)));
+  const pool = stacks().filter((st) => (start ? st.host.local || !st.services.every(isUp) : st.services.some(canStop)));
   const groups = start
-    ? [['Not running', pool.filter((st) => !st.services.every(isUp))], [host().local ? 'Running' : '', host().local ? pool.filter((st) => st.services.every(isUp)) : []]]
+    ? [['Not running', pool.filter((st) => !st.services.every(isUp))], ['Running', pool.filter((st) => st.services.every(isUp))]]
     : [['', pool]];
   pop(btn, (el) => {
     el.setAttribute('role', 'dialog');
@@ -155,11 +158,11 @@ function picker(btn, mode) {
       const box = (key, checked, some, dis) => `<input type="checkbox" data-k="${esc(key)}" ${checked ? 'checked' : ''} ${some ? 'data-some' : ''} ${dis ? 'disabled' : ''}>`;
       list.innerHTML = groups.map(([title, sts]) => {
         const rows = sts.filter((st) => !q || st.name.includes(q) || st.services.some((v) => v.name.includes(q))).map((st) => {
-          const can = st.services.filter((v) => usable(st, v)), on = sel.get(st.name)?.size ?? 0;
+          const can = st.services.filter((v) => usable(st, v)), on = sel.get(sid(st))?.size ?? 0;
           const up = st.services.filter(canStop).length, many = st.services.length > 1;
-          const isOpen = many && !st.broken && (open.has(st.name) || (q && !st.name.includes(q)));
+          const isOpen = many && !st.broken && (open.has(sid(st)) || (q && !st.name.includes(q)));
           const note = st.broken ? 'Compose file invalid' : st.self ? 'this app, use the server' : many ? `${up} of ${st.services.length} running` : status(st.services[0], st);
-          return `<div class="prow"><label>${box(st.name, can.length && on === can.length, on && on < can.length, !can.length)}<span>${esc(st.name)}</span><em>${esc(note)}</em></label>${many && !st.broken ? `<button class="ib" data-x="${esc(st.name)}" aria-expanded="${!!isOpen}" aria-label="Services of ${esc(st.name)}">${icon('chev')}</button>` : '<span class="ib"></span>'}</div>${isOpen ? st.services.map((v) => `<div class="prow sub"><label>${box(`${st.name}/${v.name}`, sel.get(st.name)?.has(v.name), false, !usable(st, v))}<span>${esc(v.name)}</span><em>${esc(status(v, st))}</em></label><span class="ib"></span></div>`).join('') : ''}`;
+          return `<div class="prow"><label>${box(sid(st), can.length && on === can.length, on && on < can.length, !can.length)}<span>${esc(st.name)}${st.host.local ? '' : ` <small>${esc(st.host.name)}</small>`}</span><em>${esc(note)}</em></label>${many && !st.broken ? `<button class="ib" data-x="${esc(sid(st))}" aria-expanded="${!!isOpen}" aria-label="Services of ${esc(st.name)}">${icon('chev')}</button>` : '<span class="ib"></span>'}</div>${isOpen ? st.services.map((v) => `<div class="prow sub"><label>${box(`${sid(st)}/${v.name}`, sel.get(sid(st))?.has(v.name), false, !usable(st, v))}<span>${esc(v.name)}</span><em>${esc(status(v, st))}</em></label><span class="ib"></span></div>`).join('') : ''}`;
         }).join('');
         return rows ? (title ? `<p class="ptitle">${title}</p>` : '') + rows : '';
       }).join('') || `<p class="ptitle">${q ? 'No match' : 'Nothing is running'}</p>`;
@@ -167,11 +170,11 @@ function picker(btn, mode) {
       if (focusKey) $(`[data-k="${CSS.escape(focusKey)}"],[data-x="${CSS.escape(focusKey)}"]`, list)?.focus({ preventScroll: true });
       const items = pick();
       const preview = (kind) => {
-        const cmds = items.map((it) => (host().local ? (start ? cmdsOf(it, kind).join('\n') : `${inDir(it.st)} stop${target(it)}`) : `${D()} ${mode} ${(it.svcs ?? it.st.services.map((v) => v.name)).map((n) => cname(it.st, it.st.services.find((v) => v.name === n))).join(' ')}`));
+        const cmds = items.map((it) => (it.st.host.local ? (start ? cmdsOf(it, kind).join('\n') : `${inDir(it.st)} stop${target(it)}`) : `${D(it.st)} ${mode} ${(it.svcs ?? it.st.services.map((v) => v.name)).map((n) => cname(it.st, it.st.services.find((v) => v.name === n))).join(' ')}`));
         return cmds.slice(0, 3).join('\n') + (cmds.length > 3 ? `\nand ${cmds.length - 3} more` : '');
       };
       const what = items.length === 1 ? esc(items[0].svcs?.length === 1 ? items[0].svcs[0] : items[0].st.name) : `${items.length} stacks`;
-      foot.innerHTML = items.length ? `<div class="pgo"><button class="btn primary" data-go="start">${start ? 'Start' : 'Stop'} ${what}</button>${start && host().local ? '<button class="btn" data-go="deploy">Pull and recreate</button>' : ''}</div><pre class="cmd">${esc(preview('start'))}</pre>` : '';
+      foot.innerHTML = items.length ? `<div class="pgo"><button class="btn primary" data-go="start">${start ? 'Start' : 'Stop'} ${what}</button>${start && items.every((it) => it.st.host.local) ? '<button class="btn" data-go="deploy">Pull and recreate</button>' : ''}</div><pre class="cmd">${esc(preview('start'))}</pre>` : '';
       $$('[data-go]', foot).forEach((g) => { g.onpointerenter = g.onfocus = () => { $('.cmd', foot).textContent = preview(g.dataset.go); }; });
     };
     const pick = () => [...sel].filter(([, v]) => v.size).map(([n, v]) => { const st = findStack(n); return { st, svcs: v.size === st.services.length ? null : [...v] }; });
@@ -189,8 +192,13 @@ function picker(btn, mode) {
       if (!g) return;
       const items = pick();
       closePop();
-      if (start && host().local) return deploy(items, g.dataset.go, items.length > 1);
-      for (const it of items) { act(mode, it.st, null, host().local ? it.svcs : null); await wait(120); }
+      const here = start ? items.filter((it) => it.st.host.local) : [];
+      if (here.length) deploy(here, g.dataset.go, here.length > 1);
+      for (const it of items) if (!here.includes(it)) {
+        if (it.st.host.local || !it.svcs) act(mode, it.st, null, it.svcs);
+        else for (const n of it.svcs) act(mode, it.st, it.st.services.find((v) => v.name === n));
+        await wait(120);
+      }
     });
     input.oninput = () => draw();
     draw();
@@ -199,31 +207,17 @@ function picker(btn, mode) {
 
 // ---------------------------------------------------------------- home
 function home() {
-  const h = host();
   document.title = 'Docky';
-  if (!h.online) {
-    main.innerHTML = `<div class="page"><p class="empty"><b>${esc(h.name)} is not answering.</b> ${esc(h.error)} on ${esc(h.addr)}.</p><div class="rowbtns"><button class="btn sm" data-retry>Try again</button><a class="btn sm" href="#/hosts">Open Hosts</a></div></div>`;
-    $('[data-retry]').onclick = async (e) => { const b = e.currentTarget; b.innerHTML = `${spin} Trying`; await wait(1200); if (b.isConnected) b.textContent = 'Still no answer, try again'; };
-    return;
-  }
-  main.innerHTML = `<div class="page"><h1 class="sr">Services on ${esc(h.name)}</h1>
-    <div class="tools home"><label class="find">${icon('search')}<input type="search" placeholder="Search" aria-label="Search services" aria-keyshortcuts="/" value="${esc(S.q)}" data-q><kbd>/</kbd></label>
-    <div class="seg" role="group" aria-label="Show" data-filters></div><button class="link" data-all></button></div>
-    ${h.local ? '' : `<p class="note">Remote host. Containers, logs, shell, metrics and images work here. Compose files can only be edited on the machine Docky runs on.</p>`}
-    <div class="table" role="table" aria-label="Services"></div></div>`;
+  main.innerHTML = `<div class="page"><h1 class="sr">Containers</h1>
+    <div class="tools home">${hostBtn(S.show)}<button class="link" data-all></button></div>
+    <div class="table" role="table" aria-label="Containers"></div></div>`;
+  $('.hostbtn', main).onclick = (e) => hostMenu(e.currentTarget, S.show, true, (id) => { S.show = id; keep(); render(); });
   const table = $('.table');
 
-  const match = (st, v) => {
-    if (S.q && !`${st.name} ${v.name} ${v.image} ${v.ports.join(' ')}`.toLowerCase().includes(S.q)) return false;
-    if (S.filter === 'up') return isUp(v);
-    if (S.filter === 'off') return !st.broken && (v.state === 'stopped' || v.state === 'none');
-    if (S.filter === 'bad') return st.broken || v.state === 'error';
-    return true;
-  };
-  const ports = (v) => {
+  const ports = (v, st) => {
     if (v.net === 'host') return '<span class="dim" title="Uses the host network">host</span>';
     if (!v.ports.length) return '';
-    const shown = v.ports.slice(0, 2).map((p) => `<a href="#" data-port="${p.split(':')[0]}" title="${p.split(':')[0]} on the host, ${p.split(':')[1]} inside">${p.split(':')[0]}</a>`).join('');
+    const shown = v.ports.slice(0, 2).map((p) => `<a href="#" data-port="${p.split(':')[0]}" data-on="${esc(st.host.local ? location.hostname : st.host.addr.split(':')[0])}" title="${p.split(':')[0]} on the host, ${p.split(':')[1]} inside">${p.split(':')[0]}</a>`).join('');
     return isUp(v) ? shown : `<span class="dim">${v.ports.map((p) => p.split(':')[0]).join(' ')}</span>`;
   };
   const metrics = (v, key) => {
@@ -238,44 +232,41 @@ function home() {
     return `<span class="acts" role="cell">${st.broken || st.self ? '' : `<span class="quick">${some(canStop) ? b('stop', 'stop', 'Stop') : b('start', 'play', 'Start')}${b('restart', 'restart', 'Restart', !some(canStop))}${b('delete', 'trash', 'Delete', !some((x) => x.state !== 'none'))}</span>`}<button class="ib more" data-more data-row="${key}" aria-haspopup="menu" aria-expanded="false" aria-label="More for ${esc(key)}">${icon('more')}</button></span>`;
   };
   const line = (st, v, sub) => {
-    const key = `${st.name}/${v.name}`, s = dotState(v, st);
+    const key = `${sid(st)}/${v.name}`, s = dotState(v, st);
     if (st.broken) return `<div class="row" role="row" data-s="error"><a class="name" role="cell" href="#/s/${key}/files">${dot('error')}<span>${esc(st.name)}</span></a><span class="c st err" role="cell">Compose file invalid</span><span class="why" role="cell">Line ${st.broken.line}: ${esc(st.broken.msg)} <a href="#/s/${key}/files">Fix it</a></span>${buttons(st, v, key)}</div>`;
-    return `<div class="row ${sub ? 'sub' : ''}" role="row" data-s="${s}"><a class="name" role="cell" href="#/s/${key}/logs">${dot(s)}<span>${esc(sub ? v.name : st.name)}</span>${st.self ? '<em>this app</em>' : ''}</a><span class="c st ${v.state === 'error' ? 'err' : ''}" role="cell">${esc(status(v, st))}</span>${metrics(v, key)}<span class="c ports" role="cell">${ports(v)}</span>${buttons(st, v, key)}</div>`;
+    return `<div class="row ${sub ? 'sub' : ''}" role="row" data-s="${s}"><a class="name" role="cell" href="#/s/${key}/logs">${dot(s)}<span>${esc(sub ? v.name : st.name)}</span>${st.self ? '<em>this app</em>' : ''}</a><span class="c st ${v.state === 'error' ? 'err' : ''}" role="cell">${esc(status(v, st))}</span>${metrics(v, key)}<span class="c ports" role="cell">${ports(v, st)}</span>${buttons(st, v, key)}</div>`;
   };
   const group = (st) => {
-    const vs = st.services.filter((v) => match(st, v));
-    if (!vs.length) return '';
-    if (st.services.length === 1) return line(st, vs[0]);
-    const shut = S.shut.has(st.name) && !S.q && !S.filter;
+    const vs = st.services;
+    if (vs.length === 1) return line(st, vs[0]);
+    const shut = S.shut.has(sid(st));
     const up = st.services.filter(isUp).length, busy = st.services.some((v) => v.busy);
     const s = busy ? 'busy' : st.services.some((v) => v.state === 'error') ? 'error' : up === st.services.length ? 'running' : up ? 'part' : st.services.every((v) => v.state === 'none') ? 'none' : 'stopped';
-    const agg = shut && up ? ['cpu', 'ram', 'img', 'down', 'up'].map((m) => (m === 'img' ? `<span class="c n img">${mb(st.services.reduce((a, v) => a + v.size, 0))}</span>` : `<span class="c n" data-m="${m}" data-sum="${st.name}"></span>`)).join('') : '<span class="gap"></span>';
-    return `<div class="row head" role="row" data-s="${s}"><button class="name" role="cell" data-fold="${esc(st.name)}" aria-expanded="${!shut}">${dot(s)}<span>${esc(st.name)}</span>${icon('chev')}</button><span class="c st" role="cell">${up === st.services.length ? `${up} running` : up ? `${up} of ${st.services.length} running` : st.services.every((v) => v.state === 'none') ? 'Not created' : `Stopped`}</span>${agg}${shut && up ? '<span></span>' : ''}${buttons(st, null, st.name)}</div>${shut ? '' : vs.map((v) => line(st, v, true)).join('')}`;
+    const agg = shut && up ? ['cpu', 'ram', 'img', 'down', 'up'].map((m) => (m === 'img' ? `<span class="c n img">${mb(st.services.reduce((a, v) => a + v.size, 0))}</span>` : `<span class="c n" data-m="${m}" data-sum="${esc(sid(st))}"></span>`)).join('') : '<span class="gap"></span>';
+    return `<div class="row head" role="row" data-s="${s}"><button class="name" role="cell" data-fold="${esc(sid(st))}" aria-expanded="${!shut}">${dot(s)}<span>${esc(st.name)}</span>${icon('chev')}</button><span class="c st" role="cell">${up === st.services.length ? `${up} running` : up ? `${up} of ${st.services.length} running` : st.services.every((v) => v.state === 'none') ? 'Not created' : `Stopped`}</span>${agg}${shut && up ? '<span></span>' : ''}${buttons(st, null, sid(st))}</div>${shut ? '' : vs.map((v) => line(st, v, true)).join('')}`;
   };
   refresh = () => {
     const f = document.activeElement?.dataset, fk = f?.row ? [f.act, f.row] : f?.fold ? ['fold', f.fold] : null;
-    const all = stacks().flatMap((st) => st.services.map((v) => [st, v]));
-    const cnt = { '': all.length, up: all.filter(([, v]) => isUp(v)).length, off: all.filter(([st, v]) => !st.broken && (v.state === 'stopped' || v.state === 'none')).length, bad: all.filter(([st, v]) => st.broken || v.state === 'error').length };
-    const ff = document.activeElement?.dataset?.f;
-    $('[data-filters]').innerHTML = [['', 'All'], ['up', 'Running'], ['off', 'Stopped'], ['bad', 'Problems']].filter(([k]) => k !== 'bad' || cnt.bad).map(([k, t]) => `<button data-f="${k}" aria-pressed="${S.filter === k}">${t} <small>${cnt[k]}</small></button>`).join('');
-    if (ff != null) $(`[data-f="${ff}"]`)?.focus();
     const multi = stacks().filter((x) => x.services.length > 1);
-    const allShut = multi.every((x) => S.shut.has(x.name));
+    const allShut = multi.every((x) => S.shut.has(sid(x)));
     $('[data-all]').textContent = allShut ? 'Expand all' : 'Collapse all';
-    $('[data-all]').hidden = !multi.length || S.q || S.filter;
-    $('[data-all]').onclick = () => { multi.forEach((x) => (allShut ? S.shut.delete(x.name) : S.shut.add(x.name))); refresh(); };
-    const rows = stacks().map(group).join('');
-    table.innerHTML = `<div class="row th" role="row"><span role="columnheader">Name</span><span role="columnheader">Status</span><span class="n" role="columnheader">CPU</span><span class="n" role="columnheader">RAM</span><span class="n" role="columnheader">Image</span><span class="n" role="columnheader">Down</span><span class="n" role="columnheader">Up</span><span class="ports" role="columnheader">Ports</span><span></span></div>${rows || `<p class="empty">Nothing matches${S.q ? ` "${esc(S.q)}"` : ''}.</p>`}`;
+    $('[data-all]').hidden = !multi.length;
+    $('[data-all]').onclick = () => { multi.forEach((x) => (allShut ? S.shut.delete(sid(x)) : S.shut.add(sid(x)))); refresh(); };
+    const hs = shown();
+    const rows = hs.map((h) => {
+      const title = hs.length > 1 ? `<div class="mach" role="row"><b role="cell">${esc(h.name)}</b>${h.online ? '' : `<span class="err" role="cell">${esc(h.error)}</span>`}</div>` : '';
+      if (!h.online) return title || `<p class="empty"><b>${esc(h.name)} is not answering.</b> ${esc(h.error)} on ${esc(h.addr)}. <a href="#/hosts">Open Hosts</a></p>`;
+      return title + (stacks().filter((st) => st.host === h).map(group).join('') || '<p class="empty">No containers here yet.</p>');
+    }).join('');
+    table.innerHTML = `${hs.some((h) => h.online) ? `<div class="row th" role="row"><span role="columnheader">Name</span><span role="columnheader">Status</span><span class="n" role="columnheader">CPU</span><span class="n" role="columnheader">RAM</span><span class="n" role="columnheader">Image</span><span class="n" role="columnheader">Down</span><span class="n" role="columnheader">Up</span><span class="ports" role="columnheader">Ports</span><span></span></div>` : ''}${rows}`;
     paintLive();
     if (fk) (fk[0] === 'fold' ? $(`[data-fold="${fk[1]}"]`) : $(fk[0] ? `[data-act="${fk[0]}"][data-row="${fk[1]}"]:not([disabled])` : `[data-more][data-row="${fk[1]}"]`) ?? $(`[data-more][data-row="${fk[1]}"]`))?.focus({ preventScroll: true });
   };
   refresh();
-  $('[data-q]').oninput = (e) => { S.q = e.target.value.trim().toLowerCase(); refresh(); };
-  $('[data-filters]').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { S.filter = b.dataset.f; b.focus(); refresh(); } };
   const of = (key) => { const [a, b] = key.split('/'); const st = findStack(a); return [st, b ? st.services.find((v) => v.name === b) : null]; };
   table.onclick = (e) => {
     const p = e.target.closest('[data-port]');
-    if (p) { e.preventDefault(); return toast(`opens http://${host().local ? location.hostname : host().addr.split(':')[0]}:${p.dataset.port}`); }
+    if (p) { e.preventDefault(); return toast(`opens http://${p.dataset.on}:${p.dataset.port}`); }
     const f = e.target.closest('[data-fold]');
     if (f) { S.shut.has(f.dataset.fold) ? S.shut.delete(f.dataset.fold) : S.shut.add(f.dataset.fold); return refresh(); }
     const a = e.target.closest('[data-act]');
@@ -298,7 +289,7 @@ function home() {
 // ---------------------------------------------------------------- live numbers
 const base = new WeakMap();
 function drift() {
-  for (const st of stacks()) for (const v of st.services) {
+  for (const st of allStacks()) for (const v of st.services) {
     if (!isUp(v)) continue;
     if (!base.has(v)) base.set(v, { cpu: v.cpu ?? 0.4, ram: v.ram ?? 90, down: v.down, up: v.up });
     const b = base.get(v), j = (x, a) => Math.max(0, x * (1 + (Math.random() - 0.5) * a));
@@ -323,9 +314,9 @@ setInterval(() => { if (!document.hidden && !top.hidden) { drift(); paintLive();
 function service(name, svcName, tab = 'logs') {
   const st = findStack(name), v = st?.services.find((x) => x.name === svcName);
   if (!v) return go('/');
-  document.title = `${name} - Docky`;
+  document.title = `${st.name} - Docky`;
   if (st.broken && tab !== 'files') tab = 'files';
-  main.innerHTML = `<div class="page full"><div class="shead"><a class="ib" href="#/" aria-label="Back to all services">${icon('back')}</a><h1>${esc(name)}</h1><span class="sstat"></span><span class="sacts"></span></div>
+  main.innerHTML = `<div class="page full"><div class="shead"><a class="ib" href="#/" aria-label="Back to all services">${icon('back')}</a><h1>${esc(st.name)}</h1>${st.host.local ? '' : `<span class="onhost">on ${esc(st.host.name)}</span>`}<span class="sstat"></span><span class="sacts"></span></div>
     ${st.services.length > 1 ? `<div class="seg svcs" role="group" aria-label="Service">${st.services.map((x) => `<a href="#/s/${name}/${x.name}/${tab}" ${x === v ? 'aria-current="page"' : ''}><i class="dot ${x.state}"></i>${esc(x.name)}</a>`).join('')}</div>` : ''}
     <div class="stabs"><nav class="tabs" aria-label="Service pages">${[['logs', 'Logs'], ['shell', 'Shell'], ['files', 'Files']].map(([k, t]) => `<a href="#/s/${name}/${svcName}/${k}" ${k === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav><dl class="mets"></dl></div>
     <section class="pane p-${tab}" aria-label="${tab}"></section></div>`;
@@ -353,8 +344,8 @@ function service(name, svcName, tab = 'logs') {
 
 // ---------------------------------------------------------------- files
 function mountFiles(pane, st) {
-  if (!host().local) {
-    pane.innerHTML = `<p class="empty"><b>Files are on ${esc(host().name)}.</b> Docky edits compose files on this machine only. Logs, shell, metrics and images of this container work as usual.</p>`;
+  if (!st.host.local) {
+    pane.innerHTML = `<p class="empty"><b>Files are on ${esc(st.host.name)}.</b> Docky edits compose files on this machine only. Logs, shell, metrics and images of this container work as usual.</p>`;
     return null;
   }
   const files = filesOf(st);
@@ -542,7 +533,6 @@ const SAMPLE = `docker run -d --rm \\
 const N = { mode: 'run', run: SAMPLE, blank: BLANK, name: '', typed: false };
 function newPage() {
   document.title = 'New - Docky';
-  if (!host().local) { main.innerHTML = `<div class="page"><h1>New</h1><p class="empty"><b>New services are made on this machine only.</b> ${esc(host().name)} is a remote host, and Docky does not write compose files there.</p><div class="rowbtns"><button class="btn sm" data-loc>Switch to this machine</button></div></div>`; $('[data-loc]').onclick = () => { S.host = 'local'; keep(); render(); }; return; }
   main.innerHTML = `<div class="page full newp"><div class="nhead"><h1>New</h1><div class="seg" role="group" aria-label="Start from"><button data-mode="run">From docker run</button><button data-mode="blank">Blank compose</button></div></div>
     <div class="ncols"><div class="nleft"><label class="cap" for="run">docker run command</label><textarea id="run" class="paste" spellcheck="false" autocapitalize="off" placeholder="Paste a docker run command"></textarea></div>
     <div class="nright"><span class="cap">compose.yml</span><div class="edhost"></div></div></div><div class="warns" role="status"></div>
@@ -588,7 +578,7 @@ function newPage() {
     const n = nameIn.value.trim(), text = ed.text;
     const names = [...(text.split(/^services:\s*$/m)[1] ?? '').split(/^\S/m)[0].matchAll(/^ {2}([\w-]+):\s*$/gm)].map((m) => m[1]);
     const st = { name: n, files: { 'compose.yml': text }, services: (names.length ? names : [n]).map((x) => { const part = text.split(new RegExp(`^  ${x}:\\s*$`, 'm'))[1]?.split(/^ {0,2}\S/m)[0] ?? ''; return { name: x, image: part.match(/image:\s*(\S+)/)?.[1] ?? '', size: 142, state: 'none', since: '', cpu: 0.6, ram: 71, down: 3, up: 2, ports: [...part.matchAll(/"(\d+:\d+)"/g)].map((m) => m[1]) }; }) };
-    host().stacks.push(st); host().stacks.sort((a, b) => a.name.localeCompare(b.name));
+    homeHost().stacks.push(st); st.host = homeHost(); homeHost().stacks.sort((a, b) => a.name.localeCompare(b.name));
     toast(`saved ${composePath(st)}`);
     N.run = ''; N.blank = BLANK;
     start ? deploy([{ st, svcs: null }], 'start') : go(`/s/${n}/${st.services[0].name}/files`);
@@ -600,27 +590,30 @@ function newPage() {
 
 // ---------------------------------------------------------------- disk
 let imgs = unusedImages.slice();
+let diskOn = null;
 async function diskPage() {
   document.title = 'Disk - Docky';
-  const here = location.hash;
+  const here = location.hash, h = hosts.find((x) => x.id === (diskOn ?? S.show)) ?? homeHost();
+  const sw = () => { const b = $('.hostbtn', main); if (b) b.onclick = () => hostMenu(b, h.id, false, (id) => { diskOn = id; diskPage(); }); };
   main.innerHTML = `<div class="page mid"><h1>Disk</h1><p class="empty">${spin} Asking Docker, this takes a moment</p></div>`;
   await wait(550);
   if (location.hash !== here || top.hidden) return;
-  if (!host().online) { main.innerHTML = `<div class="page mid"><h1>Disk</h1><p class="empty">${esc(host().name)} is not answering.</p></div>`; return; }
+  if (!h.online) { main.innerHTML = `<div class="page mid"><div class="dtitle"><h1>Disk</h1>${hostBtn(h.id)}</div><p class="empty">${esc(h.name)} is not answering.</p></div>`; return sw(); }
   const used = new Map();
-  for (const st of stacks()) for (const v of st.services) if (v.state !== 'none' && v.size) (used.get(v.image) ?? used.set(v.image, { size: v.size, by: [] }).get(v.image)).by.push(st.services.length > 1 ? `${st.name} / ${v.name}` : st.name);
-  const local = host().local, un = local ? imgs : [], cache = local ? disk.cache.size : 0;
+  for (const st of h.stacks) for (const v of st.services) if (v.state !== 'none' && v.size) (used.get(v.image) ?? used.set(v.image, { size: v.size, by: [] }).get(v.image)).by.push(st.services.length > 1 ? `${st.name} / ${v.name}` : st.name);
+  const local = h.local, un = local ? imgs : [], cache = local ? disk.cache.size : 0;
   const sum = (a) => a.reduce((x, y) => x + y.size, 0);
   const usedSize = sum([...used.values()]), unSize = sum(un), free = unSize + cache;
   const imageRow = (name, tag, size, by) => `<div class="irow ${by ? '' : 'un'}" role="row"><span role="cell"><b>${esc(name)}</b><em>${esc(tag)}</em></span><span role="cell">${by ? esc(by) : 'Not used'}</span><span class="n" role="cell">${mb(size)}</span>${by ? '<span></span>' : `<button class="ib" data-rmi="${esc(name)}:${esc(tag)}" aria-label="Delete ${esc(name)} ${esc(tag)}" title="Delete image">${icon('trash')}</button>`}</div>`;
   const usedGb = disk.total - disk.free;
-  main.innerHTML = `<div class="page mid"><div class="dkhead"><div><h1>Disk</h1><p>${local ? `${usedGb} GB used of ${disk.total} GB, ${disk.free} GB free. ${plain(mb(free))} can be reclaimed.` : `Docker on ${esc(host().name)}. Free disk space shows for this machine only.`}</p></div>
+  main.innerHTML = `<div class="page mid"><div class="dkhead"><div><div class="dtitle"><h1>Disk</h1>${hostBtn(h.id)}</div><p>${local ? `${usedGb} GB used of ${disk.total} GB, ${disk.free} GB free. ${plain(mb(free))} can be reclaimed.` : `Docker on ${esc(h.name)}. Free disk space shows for this machine only.`}</p></div>
     <button class="btn primary" data-clean ${free ? '' : 'disabled'}>${free ? 'Clean up' : 'Nothing to clean up'}</button></div>
     ${local ? `<div class="meter" role="img" aria-label="${Math.round((usedGb / disk.total) * 100)} percent used"><i style="transform:scaleX(${usedGb / disk.total})"></i></div>` : ''}
     <div class="sum" role="table" aria-label="Docker storage"><div class="srow th" role="row"><span role="columnheader">Docker uses</span><span class="n" role="columnheader">Count</span><span class="n" role="columnheader">Size</span><span class="n" role="columnheader">Reclaimable</span></div>
     ${[['Images', used.size + un.length, usedSize + unSize, unSize], ['Build cache', local && cache ? disk.cache.n : 0, cache, cache], ['Volumes', local ? disk.volumes.n : 3, (local ? disk.volumes.size : 4.6) * 1000, 0], ['Containers', local ? disk.containers.n : 6, local ? disk.containers.size * 1000 : 210, 0]].map(([a, b, c, d]) => `<div class="srow" role="row"><span role="cell">${a}</span><span class="n" role="cell">${b}</span><span class="n" role="cell">${c ? mb(c) : '0'}</span><span class="n ${d ? '' : 'dim'}" role="cell">${d ? mb(d) : '0'}</span></div>`).join('')}</div>
     <div class="ihead"><h2>Images</h2><div class="seg" role="group" aria-label="Show">${[['', `All <small>${used.size + un.length}</small>`], ['un', `Unused <small>${un.length}</small>`]].map(([k, t]) => `<button data-if="${k}" aria-pressed="${(diskPage.f ?? '') === k}">${t}</button>`).join('')}</div></div>
     <div class="images" role="table" aria-label="Images"></div></div>`;
+  sw();
   const list = () => {
     const split = (i) => { const k = i.lastIndexOf(':'); return [i.slice(0, k), i.slice(k + 1)]; };
     const rows = un.map((i) => imageRow(i.name, i.tag, i.size)).join('') + (diskPage.f ? '' : [...used].sort((a, b) => b[1].size - a[1].size).map(([n, u]) => imageRow(...split(n), u.size, u.by.join(', '))).join(''));
@@ -634,7 +627,7 @@ async function diskPage() {
     if (await ask({ title: 'Delete this image?', body: `<p>${esc(i.name)} ${esc(i.tag)}, ${plain(mb(i.size))}. Nothing uses it. Docker can pull it again later.</p>`, cmd: `docker image rm ${i.name}:${i.tag}`, ok: 'Delete', danger: true })) { imgs = imgs.filter((x) => x !== i); toast(`docker image rm ${i.name}:${i.tag}`); diskPage(); }
   };
   $('[data-clean]').onclick = async () => {
-    const off = local ? stacks().flatMap((st) => st.services.filter((v) => v.state === 'stopped').map((v) => cname(st, v))) : [];
+    const off = local ? h.stacks.flatMap((st) => st.services.filter((v) => v.state === 'stopped').map((v) => cname(st, v))) : [];
     const loose = (i) => i.name === '<none>';
     const items = [
       ...(cache ? [['cache', 'Build cache', `${disk.cache.n} layers`, cache, true]] : []),
@@ -674,7 +667,7 @@ function hostsPage() {
   document.title = 'Hosts - Docky';
   main.innerHTML = `<div class="page mid"><div class="dkhead"><div><h1>Hosts</h1><p>Remote hosts get containers, logs, shell, metrics and images. Compose files are edited on this machine only.</p></div><button class="btn primary" data-add>Add host</button></div><ul class="hlist"></ul></div>`;
   const list = () => {
-    $('.hlist').innerHTML = hosts.map((h) => `<li><i class="dot ${h.online ? 'running' : 'error'}"></i><div><b>${esc(h.name)}</b><code>${h.kind === 'tcp' ? 'tcp://' : ''}${esc(h.addr)}</code></div><span class="hinfo">${h.online ? `Docker ${h.version}, ${h.stacks.reduce((a, s) => a + s.services.filter((v) => v.state !== 'none').length, 0)} containers` : `<span class="err">${esc(h.error)}</span>`}${h.kind === 'tcp' ? (h.tls ? ', TLS' : ', no TLS') : ''}</span><span class="hbtn">${h.id === S.host ? '<span class="dim">Showing</span>' : `<button class="btn sm" data-use="${h.id}">Show</button>`}${h.local ? '' : `<button class="ib" data-ed="${h.id}" aria-label="Edit ${esc(h.name)}" title="Edit">${icon('pen')}</button><button class="ib" data-rm="${h.id}" aria-label="Remove ${esc(h.name)}" title="Remove">${icon('trash')}</button>`}</span></li>`).join('');
+    $('.hlist').innerHTML = hosts.map((h) => `<li><i class="dot ${h.online ? 'running' : 'error'}"></i><div><b>${esc(h.name)}</b><code>${h.kind === 'tcp' ? 'tcp://' : ''}${esc(h.addr)}</code></div><span class="hinfo">${h.online ? `Docker ${h.version}, ${h.stacks.reduce((a, s) => a + s.services.filter((v) => v.state !== 'none').length, 0)} containers` : `<span class="err">${esc(h.error)}</span>`}${h.kind === 'tcp' ? (h.tls ? ', TLS' : ', no TLS') : ''}</span><span class="hbtn">${h.local ? '' : `<button class="ib" data-ed="${h.id}" aria-label="Edit ${esc(h.name)}" title="Edit">${icon('pen')}</button><button class="ib" data-rm="${h.id}" aria-label="Remove ${esc(h.name)}" title="Remove">${icon('trash')}</button>`}</span></li>`).join('');
   };
   list();
   const form = async (h) => {
@@ -707,10 +700,9 @@ function hostsPage() {
   $('[data-add]').onclick = () => form();
   $('.hlist').onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.use) { S.host = b.dataset.use; S.q = S.filter = ''; keep(); return go('/'); }
     const h = hosts.find((x) => x.id === (b.dataset.ed ?? b.dataset.rm));
     if (b.dataset.ed) return form(h);
-    if (await ask({ title: `Remove ${esc(h.name)}?`, body: '<p>Docky forgets this host. Nothing on it changes.</p>', ok: 'Remove', danger: true })) { hosts.splice(hosts.indexOf(h), 1); if (S.host === h.id) { S.host = 'local'; keep(); header('hosts'); } list(); }
+    if (await ask({ title: `Remove ${esc(h.name)}?`, body: '<p>Docky forgets this host. Nothing on it changes.</p>', ok: 'Remove', danger: true })) { hosts.splice(hosts.indexOf(h), 1); if (S.show === h.id) { S.show = 'all'; keep(); } if (diskOn === h.id) diskOn = null; list(); }
   };
 }
 
@@ -743,7 +735,7 @@ function settings() {
 function auth(first) {
   top.hidden = true;
   document.title = first ? 'Welcome - Docky' : 'Log in - Docky';
-  main.innerHTML = `<div class="auth"><form novalidate><span class="big" data-skull>${skull}</span><h1>Docky</h1><p>${first ? 'Create your login.' : ''}</p>
+  main.innerHTML = `<div class="auth"><form novalidate><h1>Docky</h1><p>${first ? 'Create your login.' : ''}</p>
     <label class="field"><span>Username</span><input name="u" autocomplete="username" autocapitalize="off" spellcheck="false" value="${first ? '' : esc(S.user)}"></label>
     <label class="field"><span>Password</span><input name="p" type="password" autocomplete="${first ? 'new-password' : 'current-password'}"></label>
     ${first ? '<label class="field"><span>Password again</span><input name="b" type="password" autocomplete="new-password"></label>' : ''}

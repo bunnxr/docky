@@ -38,3 +38,4 @@
 ### 2026-12-31: UI mock-up
 - Added `mockup/`: every screen, clickable, with fake data. Its editor, terminal, compose checker and `docker run` converter are stand-ins.
 - No screens yet for: file changed on disk, binary or oversized files, loading older log lines.
+- After the user's review: logo, search and status filter removed; all machines in one list with a machine picker. Checked by clicking through it, also with the same stack name on two machines.
