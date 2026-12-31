@@ -66,7 +66,7 @@ Dependencies go one way: `web` -> `jobs`, `files`, `convert`, `metrics`, `state`
 | Variable | Default | Meaning |
 |---|---|---|
 | `DOCKY_DIR` | `/docker` | The docker folder. Must be mounted at the same path as on the host |
-| `DOCKY_ADDR` | `:5005` | Listen address. `:80` gives `http://docky.local` without a number |
+| `DOCKY_ADDR` | `:80,:5005` | Listen addresses, separated by commas. Port 80 is what makes `http://docky.local` work without a number |
 | `DOCKY_NAME` | `docky` | Name on the home network, as `<name>.local`. Empty turns it off |
 | `DOCKY_DATA` | `/data` | App data |
 
@@ -78,7 +78,8 @@ Everything else is set in the app.
 - Joins 224.0.0.251:5353 with address reuse, so it works beside Avahi. Skips loopback, Docker, bridge, veth and VPN interfaces. Answers with the IPv4 address of the interface the question came in on, plus an NSEC record saying there is no IPv6, or some devices wait for it.
 - Before using the name it asks whether another machine has it. If so it takes `docky-2.local` and so on, and shows the name in Settings. It follows address changes and says goodbye on stop.
 - If port 5353 cannot be used, Docky logs one line and runs without the name.
-- The port stays 5005. Taking port 80 by itself would stop a reverse proxy from starting.
+- The address is `http://docky.local`, without a number, so Docky listens on port 80 as well as 5005. An address in use is skipped with one log line, as long as one works. Settings then shows the address that does work and says that port 80 is taken.
+- A reverse proxy that needs port 80 on the same server: set `DOCKY_ADDR=:5005` and let the proxy send `docky.local` to port 5005. The name keeps working.
 
 ## 3. State model
 
@@ -617,7 +618,7 @@ A phase is finished when the tester has run its checks. "Refused" below always m
 **Phase 1: skeleton, login, list.** `store`, `auth`, `engine` (list, events), `stacks`, `state`, live socket, first page, home screen, Dockerfile.
 - Setup works once; before it every API call gives 403; a second setup is refused.
 - Sixth wrong password gives 429. Cookie flags are right. A POST and a WebSocket with a foreign `Origin` are refused.
-- `docky.local:5005` opens from a computer and a phone on the same network, also with Avahi running on the host and with login off. A second Docky gets `docky-2.local`. With 5353 blocked Docky still starts.
+- `http://docky.local` opens from a computer and a phone on the same network, also with Avahi running on the host and with login off. A second Docky gets `docky-2.local`. With 5353 blocked, or port 80 taken, Docky still starts and says so.
 - Login off and on works; with it off a foreign `Host` is refused. `reset-login` works.
 - Samples appear with the right status: running, partial, stopped, inactive, broken file, each of the four names, two files in one folder, `name:` set, folder with capitals.
 - Starting, stopping and removing with the docker CLI shows up without a reload. Restarting the Docker service recovers.

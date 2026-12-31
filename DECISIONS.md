@@ -32,7 +32,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31: Port 5005, folder `/docker` by default, same path inside and outside.** With another path, relative volumes would point to the wrong place.
 
 - **2026-12-31 (user): Agents for other hosts are announced as coming soon** on the Hosts page. Not in the first version.
-- **2026-12-31 (user): Opens at `docky.local` too, by default.** Docky answers for the name itself, which needs the host network in the compose file. The port stays 5005, because port 80 is often used by a reverse proxy. `.local` names do not work over a VPN such as Tailscale; use the address there.
+- **2026-12-31 (user): The address is `http://docky.local`, without a port number.** Docky answers for the name itself, which needs the host network, and listens on port 80 next to 5005. If port 80 is taken, it runs on 5005 only. A reverse proxy on the same server can pass `docky.local` on to 5005. `.local` names do not work over a VPN such as Tailscale; use the address there.
 
 ## Compose and files
 
