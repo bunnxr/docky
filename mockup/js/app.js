@@ -36,7 +36,8 @@ function status(v, st) {
   return v.note;
 }
 const dotState = (v, st) => (v.busy ? 'busy' : st.broken ? 'error' : v.state);
-const dot = (s) => (s === 'busy' ? spin : `<i class="dot ${s}"></i>`);
+// Running and stopped need no mark. Only trouble gets one, after the name: yellow is partly running, red is a problem.
+const flag = (s) => (s === 'busy' ? spin : s === 'part' || s === 'error' ? `<i class="dot ${s}"></i>` : '');
 
 // ---------------------------------------------------------------- actions
 const VERB = { start: 'Starting', stop: 'Stopping', restart: 'Restarting', delete: 'Deleting' };
@@ -194,8 +195,8 @@ function home() {
   };
   const line = (st, v, sub) => {
     const key = `${sid(st)}/${v.name}`, s = dotState(v, st);
-    if (st.broken) return `<div class="row" role="row" data-k="${esc(key)}" data-s="error"><a class="name" role="cell" href="#/s/${key}/files">${dot('error')}<span>${esc(st.name)}</span></a><span class="c st err" role="cell">Compose file invalid</span><span class="why" role="cell">Line ${st.broken.line}: ${esc(st.broken.msg)} <a href="#/s/${key}/files">Fix it</a></span>${buttons(st, v, key)}</div>`;
-    return `<div class="row ${sub ? 'sub' : ''}" role="row" data-k="${esc(key)}" data-s="${s}"><a class="name" role="cell" href="#/s/${key}/logs">${dot(s)}<span>${esc(sub ? v.name : st.name)}</span>${st.self ? '<em>this app</em>' : ''}</a><span class="c st ${v.state === 'error' ? 'err' : ''}" role="cell">${esc(status(v, st))}</span>${metrics(v, key)}<span class="c ports" role="cell">${ports(v, st)}</span>${buttons(st, v, key)}</div>`;
+    if (st.broken) return `<div class="row" role="row" data-k="${esc(key)}" data-s="error"><a class="name" role="cell" href="#/s/${key}/files"><span>${esc(st.name)}</span>${flag('error')}</a><span class="c st err" role="cell">Compose file invalid</span><span class="why" role="cell">Line ${st.broken.line}: ${esc(st.broken.msg)} <a href="#/s/${key}/files">Fix it</a></span>${buttons(st, v, key)}</div>`;
+    return `<div class="row ${sub ? 'sub' : ''}" role="row" data-k="${esc(key)}" data-s="${s}"><a class="name" role="cell" href="#/s/${key}/logs"><span>${esc(sub ? v.name : st.name)}</span>${flag(s)}${st.self ? '<em>this app</em>' : ''}</a><span class="c st ${v.state === 'error' ? 'err' : ''}" role="cell">${esc(status(v, st))}</span>${metrics(v, key)}<span class="c ports" role="cell">${ports(v, st)}</span>${buttons(st, v, key)}</div>`;
   };
   const group = (st) => {
     const vs = st.services;
@@ -204,7 +205,7 @@ function home() {
     const up = st.services.filter(isUp).length, busy = st.services.some((v) => v.busy);
     const s = busy ? 'busy' : st.services.some((v) => v.state === 'error') ? 'error' : up === st.services.length ? 'running' : up ? 'part' : st.services.every((v) => v.state === 'none') ? 'none' : 'stopped';
     const agg = shut && up ? ['cpu', 'ram', 'img', 'down', 'up'].map((m) => (m === 'img' ? `<span class="c n img">${mb(st.services.reduce((a, v) => a + v.size, 0))}</span>` : `<span class="c n" data-m="${m}" data-sum="${esc(sid(st))}"></span>`)).join('') : '<span class="gap"></span>';
-    return `<div class="row head" role="row" data-k="${esc(sid(st))}" data-s="${s}"><button class="name" role="cell" data-fold="${esc(sid(st))}" aria-expanded="${!shut}">${dot(s)}<span>${esc(st.name)}</span>${icon('chev')}</button><span class="c st" role="cell">${up === st.services.length ? `${up} running` : up ? `${up} of ${st.services.length} running` : st.services.every((v) => v.state === 'none') ? 'Not created' : `Stopped`}</span>${agg}${shut && up ? '<span></span>' : ''}${buttons(st, null, sid(st))}</div>${shut ? '' : vs.map((v) => line(st, v, true)).join('')}`;
+    return `<div class="row head" role="row" data-k="${esc(sid(st))}" data-s="${s}"><button class="name" role="cell" data-fold="${esc(sid(st))}" aria-expanded="${!shut}"><span>${esc(st.name)}</span>${flag(s)}${icon('chev')}</button><span class="c st" role="cell">${up === st.services.length ? `${up} running` : up ? `${up} of ${st.services.length} running` : st.services.every((v) => v.state === 'none') ? 'Not created' : `Stopped`}</span>${agg}${shut && up ? '<span></span>' : ''}${buttons(st, null, sid(st))}</div>${shut ? '' : vs.map((v) => line(st, v, true)).join('')}`;
   };
   refresh = () => {
     const f = document.activeElement?.dataset, fk = f?.row ? [f.act, f.row] : f?.fold ? ['fold', f.fold] : null;
@@ -292,7 +293,8 @@ function service(name, svcName, tab = 'logs') {
   document.title = `${st.name} - Docky`;
   if (st.broken) tab = 'files';
   const head = `<div class="shead"><a class="ib" href="#/" aria-label="Back to all services">${icon('back')}</a><h1>${esc(st.name)}</h1>${st.host.local ? '' : `<span class="onhost">on ${esc(st.host.name)}</span>`}<span class="sstat"></span><span class="sacts"></span></div>`;
-  const nav = () => `${st.services.length > 1 ? `<div class="seg svcs" role="group" aria-label="Service">${st.services.map((x) => `<a href="#/s/${name}/${x.name}/${tab}" ${x === v ? 'aria-current="page"' : ''}><i class="dot ${x.state}"></i>${esc(x.name)}</a>`).join('')}</div>` : ''}
+  const links = () => st.services.map((x) => `<a href="#/s/${name}/${x.name}/${tab}" class="${isUp(x) || x.busy || x.state === 'error' ? '' : 'off'}" ${x === v ? 'aria-current="page"' : ''}><span>${esc(x.name)}</span>${flag(dotState(x, st))}</a>`).join('');
+  const nav = () => `${st.services.length > 1 ? `<div class="seg svcs" role="group" aria-label="Service">${links()}</div>` : ''}
     <div class="stabs"><nav class="tabs" aria-label="Service pages">${[['logs', 'Logs'], ['shell', 'Shell'], ['files', 'Files']].map(([k, t]) => `<a href="#/s/${name}/${v.name}/${k}" ${k === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav><dl class="mets"></dl></div>`;
   main.innerHTML = `<div class="page full">${head}<div class="snav">${nav()}</div></div>`;
   let pane, was;
@@ -307,8 +309,8 @@ function service(name, svcName, tab = 'logs') {
   was = v.state;
   refresh = () => {
     const f = document.activeElement?.dataset?.act;
-    patch($('.sstat'), `${dot(dotState(v, st))}<span class="${v.state === 'error' || st.broken ? 'err' : ''}">${esc(status(v, st))}</span>`);
-    $$('.svcs .dot').forEach((d, i) => (d.className = `dot ${st.services[i].state}`));
+    patch($('.sstat'), `${flag(dotState(v, st))}<span class="${v.state === 'error' || st.broken ? 'err' : ''}">${esc(status(v, st))}</span>`);
+    if ($('.svcs')) patch($('.svcs'), links());
     const b = (verb, ic, t, dis, cls = '') => `<button class="btn sm ${cls}" data-act="${verb}" ${dis || v.busy ? 'disabled' : ''} >${icon(ic)}<span>${t}</span></button>`;
     patch($('.sacts'), st.self ? `<button class="btn sm" data-self aria-expanded="false">Restart or update</button>` : st.broken ? '' : `${canStop(v) ? b('stop', 'stop', 'Stop') : b('start', 'play', 'Start')}${b('restart', 'restart', 'Restart', !canStop(v))}${b('delete', 'trash', 'Delete', v.state === 'none', 'quiet')}`);
     if (f) $(`.sacts [data-act="${f}"]:not([disabled])`)?.focus();

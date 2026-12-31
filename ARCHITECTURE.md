@@ -509,6 +509,7 @@ Usage { count, active, size, reclaimable }
 - Logs draw only the visible lines. Level colours come from JSON fields (`level`, `severity`, `lvl`) or words near the start of the line; otherwise no colour. Colour is never the only sign.
 - New: "Blank compose" is the first option and the one that opens, "From docker run" is second.
 - The shell, the editor and the `docker run` box sit straight on the page like the logs: no border, no box, no own background. The xterm and CodeMirror themes use `#242424`.
+- Status marks: none for running or stopped. A yellow dot (stack partly running) or a red one (error, unhealthy, invalid file) sits after the name; a small spinner while something runs. Stopped and never-created rows are greyer as a whole. The status column always says it in words.
 - Smooth changes, all in the browser and only on opacity or transform:
   - The top bar never redraws. Pages cross-fade in 140 ms (View Transitions), and clicks work during it. Browsers without it switch at once.
   - Another tab or service of the open stack keeps the page and swaps only the pane.
