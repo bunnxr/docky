@@ -128,7 +128,7 @@ function header(route) {
 const hostBtn = (id) => { const h = hosts.find((x) => x.id === id); return `<button class="hostbtn" aria-haspopup="menu" aria-expanded="false" aria-label="Machine: ${h ? esc(h.name) : 'all'}">${h ? `<i class="dot ${h.online ? 'running' : 'error'}"></i>` : ''}<span>${h ? esc(h.name) : 'All machines'}</span>${icon('down')}</button>`; };
 // Newer images found by the nightly check (03:00 IST), for the machines shown. Counted per app, so a stack counts once.
 const updatesOf = (st) => st.services.filter((v) => v.update && v.state !== 'none');
-const updBtn = () => { const n = stacks().filter((st) => st.host.online && updatesOf(st).length).length; return `<button class="upd" data-upd aria-haspopup="menu" aria-expanded="false" ${n ? '' : 'data-none'}>${n ? `<i class="dot"></i>${n} update${n > 1 ? 's' : ''}` : 'Up to date'}</button>`; };
+const updBtn = () => { const n = stacks().filter((st) => st.host.online && updatesOf(st).length).length; return `<button class="upd" data-upd aria-haspopup="menu" aria-expanded="false" ${n ? '' : 'data-none'}>${n ? `${n} update${n > 1 ? 's' : ''}` : 'Up to date'}</button>`; };
 // Everything is ticked, so one click updates all of it. Other machines have no compose file here, and Docky cannot replace itself.
 function updMenu(btn) {
   const apps = stacks().filter((st) => st.host.online && updatesOf(st).length);
