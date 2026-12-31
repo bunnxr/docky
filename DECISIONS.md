@@ -31,7 +31,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31: One JSON file for app data.** A login, a few hosts and settings do not need a database.
 - **2026-12-31: Port 5005, folder `/docker` by default, same path inside and outside.** With another path, relative volumes would point to the wrong place.
 
-- **2026-12-31 (user): No three-dot button on the rows.** The menu opens with a right click, or by holding on a phone, where it works like holding Instagram's share button: slide and let go.
+- **2026-12-31 (user): No three-dot button on the rows.** The menu is a bubble that works like holding Instagram's share button: hold, slide, let go. Same on a PC with the right mouse button.
 - **2026-12-31 (user): MIT licence, GitHub user `bunnxr`.** The app is not to be built until the user says so.
 - **2026-12-31 (user): Use the empty space on a PC.** Name and menu became a fixed column on the left, with the page beside it. Phones keep the stacked layout, which the user likes most there.
 - **2026-12-31 (user): Left-aligned, fashion-shop look (H&M, Zara):** very large name, menu stacked below it, then the containers. Replaces the centred page with a top bar. The one-line header on a container's page is our choice, for room.

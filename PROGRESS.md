@@ -58,7 +58,7 @@
 - Calmer figures in the list, tried and taken back: exact figures and the image size are in the list again.
 - New layout: left-aligned, very large name, stacked menu.
 - PC layout: name and menu in a fixed left column, pages use the full width. MIT licence and user name `bunnxr` filled in.
-- Row menu moved from the three-dot button to right click, and on phones to a bubble you hold and slide on.
+- Row menu moved from the three-dot button to a bubble: hold a row (phone) or the right mouse button (PC), slide, let go.
 - Smoother: pages cross-fade, rows and tabs update in place, logs slide, scroll position kept. Rules in ARCHITECTURE.md section 16.
 
 ### 2026-12-31: explaining errors, planned

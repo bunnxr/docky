@@ -159,7 +159,7 @@ export function pop(anchor, build, { cls = '', align = 'start', at, onClose } = 
     let x = align === 'end' && !at ? r.right - w : r.left;
     x = Math.max(12, Math.min(x, innerWidth - w - 12));
     if (at?.up) x = Math.max(8, Math.min(at.x - w / 2, innerWidth - w - 8));
-    let y = at?.up ? (at.y - h - 26 > 8 ? at.y - h - 26 : at.y + 34) : r.bottom + 8;
+    let y = at?.up ? (at.y - h - at.gap > 8 ? at.y - h - at.gap : at.y + at.gap + 8) : r.bottom + 8;
     if (y + h > innerHeight - 12) y = r.top - h - 8 > 12 ? r.top - h - 8 : Math.max(12, innerHeight - h - 12);
     if (at) el.style.transformOrigin = `${at.x - x}px ${y < at.y ? '100%' : '0'}`;
     el.style.left = `${x}px`; el.style.top = `${y}px`;
@@ -184,12 +184,12 @@ export function pop(anchor, build, { cls = '', align = 'start', at, onClose } = 
   };
   const key = (e) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
-    if (e.key === 'Tab' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (e.key === 'Tab' || /^Arrow(Up|Down|Left|Right)$/.test(e.key) && !e.target.matches('input')) {
       const items = $$('button:not([disabled]),input:not([disabled]),a', el).filter((x) => x.offsetParent);
-      const back = e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey);
+      const back = e.key === 'ArrowUp' || e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey);
       const i = items.indexOf(document.activeElement);
       e.preventDefault();
-      items[(i + (back ? -1 : 1) + items.length) % items.length]?.focus();
+      items[i < 0 ? (back ? items.length - 1 : 0) : (i + (back ? -1 : 1) + items.length) % items.length]?.focus();
     }
   };
   addEventListener('pointerdown', out, true);
@@ -197,8 +197,8 @@ export function pop(anchor, build, { cls = '', align = 'start', at, onClose } = 
   addEventListener('keydown', key, true);
   addEventListener('resize', place);
   openPop = { el, anchor, close };
-  // opened by touch: focus the box itself, or iPhones draw a ring around the first button
-  if (at?.touch) { el.tabIndex = -1; el.focus({ preventScroll: true }); } else ($('[data-first]', el) ?? $('button:not([disabled]),input', el))?.focus({ preventScroll: true });
+  // opened with a finger or the mouse: focus the box itself, or a ring shows around the first button
+  if (at && !at.key) { el.tabIndex = -1; el.focus({ preventScroll: true }); } else ($('[data-first]', el) ?? $('button:not([disabled]),input', el))?.focus({ preventScroll: true });
   return openPop;
 }
 // The click that closes a right-click menu must not also open the row below it
@@ -210,7 +210,7 @@ function eatClick() {
 }
 export const closePop = () => openPop?.close();
 
-export function menu(anchor, items, at) {
+export function menu(anchor, items) {
   pop(anchor, (el) => {
     el.setAttribute('role', 'menu');
     for (const it of items) {
@@ -222,14 +222,15 @@ export function menu(anchor, items, at) {
       b.onclick = () => { closePop(); it.run(); };
       el.append(b);
     }
-  }, { cls: 'menu', align: 'end', at });
+  }, { cls: 'menu', align: 'end' });
 }
 
-// ---- touch: a bubble of actions above the finger. Slide onto one and let go, or let go first and tap ----
+// ---- a row's actions: a bubble above the finger or the mouse. Slide onto one and let go, or let go first and pick ----
 const buzz = (ms) => { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms); };
 export function bubble(anchor, items, at) {
   let on = null, was = false, spots, box;
   const p = pop(anchor, (el) => {
+    el.oncontextmenu = (e) => e.preventDefault();
     el.setAttribute('role', 'menu');
     items.forEach((it, i) => {
       const b = document.createElement('button');
@@ -242,9 +243,9 @@ export function bubble(anchor, items, at) {
       b.onclick = () => { closePop(); it.run(); };
       el.append(b);
     });
-  }, { cls: 'bub', at: { ...at, up: true } });
-  buzz(12);
-  const mark = (b) => { if (b === on) return; on?.classList.remove('on'); on = b; if (b) { b.classList.add('on'); was = true; buzz(6); } };
+  }, { cls: 'bub', at: { ...at, up: true, gap: at.touch ? 26 : 18 } });
+  if (at.touch) buzz(12);
+  const mark = (b) => { if (b === on) return; on?.classList.remove('on'); on = b; if (b) { b.classList.add('on'); was = true; if (at.touch) buzz(6); } };
   return {
     // Positions are read once: they do not change while the finger is down
     move(x, y) {

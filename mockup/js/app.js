@@ -113,8 +113,7 @@ function rowMenu(row, st, v, at) {
   if (st.host.local && !st.broken) items.push({ icon: 'pen', label: 'Files', run: () => go(`/s/${st.name}/${(one ?? st.services[0]).name}/files`) });
   if (some((x) => x.state !== 'none')) items.push({ icon: 'trash', label: 'Delete container' + (one ? '' : 's'), short: 'Delete', danger: true, run: () => act('delete', st, v) });
   else if (st.host.local && st.services.every((x) => x.state === 'none')) items.push({ icon: 'trash', label: 'Delete folder', short: 'Delete', danger: true, run: () => deleteFolder(st) });
-  if (at.touch) return bubble(row, items.filter((x) => !x.disabled), at);
-  menu(row, items, at);
+  return bubble(row, items.filter((x) => !x.disabled), at);
 }
 
 // ---------------------------------------------------------------- top bar
@@ -259,39 +258,52 @@ function home() {
     const r = e.target.closest('.row:not(.th)');
     if (r && !e.target.closest('a,button') && !getSelection().toString()) $('.name', r).click();
   };
-  // A row's menu: right click (or the menu key) on a PC, hold on a phone. iPhones send no contextmenu event, so the hold is timed here.
-  const openMenu = (row, x, y, touch) => {
+  // A row's menu: press the right button (or the menu key) on a PC, hold on a phone. iPhones send no contextmenu event, so the hold is timed here.
+  const openMenu = (row, x, y, touch, key) => {
     const n = $('.name', row), b = row.getBoundingClientRect();
-    if (y < b.top || y > b.bottom || !x) { const q = n.getBoundingClientRect(); x = q.left; y = q.bottom; }
-    return rowMenu(n, ...of(row.dataset.k), { x, y, touch });
+    if (key || y < b.top || y > b.bottom || !x) { const q = n.getBoundingClientRect(); x = q.left + 40; y = q.top; }
+    return rowMenu(n, ...of(row.dataset.k), { x, y, touch, key });
   };
   const rowAt = (e) => e.target.closest('.row:not(.th, .inact)');
   let hold = 0, held = false, from, press, slide;
   const drop = () => { clearTimeout(hold); press?.classList.remove('press'); press = null; };
   const holdAt = (row, x, y) => { drop(); held = true; slide = openMenu(row, x, y, true); };
+  // Windows sends contextmenu when the right button is let go, wherever the mouse is then
+  let right = false;
+  const noNative = (e) => { e.preventDefault(); e.stopPropagation(); };
+  const rightDone = () => { right = false; removeEventListener('contextmenu', noNative, true); };
   table.oncontextmenu = (e) => {
     const row = rowAt(e);
     if (!row) return;
     e.preventDefault();
     if (held) return;
-    if (e.pointerType === 'touch') holdAt(row, e.clientX, e.clientY); else openMenu(row, e.clientX, e.clientY);
+    if (e.pointerType === 'touch') holdAt(row, e.clientX, e.clientY); else openMenu(row, e.clientX, e.clientY, false, !e.pointerType && e.button !== 2 && !e.ctrlKey);
   };
   table.onpointerdown = (e) => {
     if (!e.isPrimary) return;
     drop(); held = false; slide = null;
+    if (right) rightDone();
     const row = rowAt(e);
-    if (e.pointerType !== 'touch' || !row) return;
-    from = e; press = row;
+    if (!row) return;
+    from = e;
+    if (e.pointerType === 'mouse' && e.button === 2) {
+      right = true;
+      addEventListener('contextmenu', noNative, true);
+      table.setPointerCapture(e.pointerId);
+      slide = openMenu(row, e.clientX, e.clientY);
+    }
+    if (e.pointerType !== 'touch') return;
+    press = row;
     row.classList.add('press');
     hold = setTimeout(() => (row.isConnected ? holdAt(row, from.clientX, from.clientY) : drop()), 380);
   };
   table.onpointermove = (e) => {
-    if (!from || !e.isPrimary || e.pointerType !== 'touch') return;
+    if (!from || !e.isPrimary || !(slide || press)) return;
     if (Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < 10) return;
-    if (held) slide?.move(e.clientX, e.clientY); else drop();
+    if (slide) slide.move(e.clientX, e.clientY); else if (!held) drop();
   };
-  table.onpointerup = (e) => { if (!e.isPrimary) return; drop(); const s = slide; slide = null; s?.up(); };
-  table.onpointercancel = () => { drop(); slide = null; };
+  table.onpointerup = (e) => { if (!e.isPrimary) return; drop(); const s = slide; slide = null; s?.up(); if (right) setTimeout(rightDone, 60); };
+  table.onpointercancel = () => { drop(); slide = null; rightDone(); };
   // the list stays still while the finger slides over the bubble
   table.addEventListener('touchmove', (e) => { if (held && e.cancelable) e.preventDefault(); }, { passive: false });
   // letting go after a hold is not a tap

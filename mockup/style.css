@@ -380,7 +380,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 14px; padding
 .diff .add { color: #a3d6a7; background: rgb(127 207 155 / .09); } .diff .del { color: #f8b4af; background: rgb(248 113 113 / .09); }
 .shead > .link { flex: none; } dialog form > * { min-width: 0; }
 
-/* ---- touch: hold a row for its actions ---- */
+/* ---- a row's actions: hold it, or press the right mouse button ---- */
 :root { --spring: cubic-bezier(.2, 1.5, .4, 1); }
 @supports (transition-timing-function: linear(0, 1)) { :root { --spring: linear(0, .24 9%, .7 21%, .98 32%, 1.07 41%, 1.085 47%, 1.04 60%, 1.005 73%, .995 84%, 1); } }
 .row { transition: transform .3s var(--spring); } .row.press { transform: scale(.965); background: var(--soft); transition: transform .3s .08s ease-out, background .2s .08s; }
@@ -390,7 +390,8 @@ details summary { cursor: pointer; color: var(--muted); font-size: 14px; padding
 .bub i { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #3a3a3a; color: var(--text); will-change: transform; transition: transform .3s var(--spring), background .12s, color .12s; } .bub .i { width: 19px; height: 19px; }
 .bub span { transition: transform .3s var(--spring), color .12s; }
 .bub .danger, .bub .danger i { color: var(--err); }
-.bub :is(.on, :active) i { transform: translateY(-20px) scale(1.42); background: #fff; color: var(--bg); } .bub :is(.on, :active) span { color: #fff; } .bub .danger:is(.on, :active) i { background: var(--err); }
+.bub :is(.on, :active, :focus-visible) i { transform: translateY(-20px) scale(1.42); background: #fff; color: var(--bg); } .bub :is(.on, :active, :focus-visible) span { color: #fff; } .bub .danger:is(.on, :active, :focus-visible) i { background: var(--err); }
+@media (hover: hover) { .bub button:hover i { transform: translateY(-20px) scale(1.42); background: #fff; color: var(--bg); } .bub button:hover span { color: #fff; } .bub .danger:hover i { background: var(--err); } }
 @keyframes bub { from { opacity: 0; transform: translateY(22px) scale(.35); } 35% { opacity: 1; } }
 @keyframes bubi { from { opacity: 0; transform: translateY(18px) scale(.5); } }
 
