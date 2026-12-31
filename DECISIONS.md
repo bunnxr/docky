@@ -45,6 +45,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31 (user): No Start and Stop buttons at the top.** Every stack and container has its own in the list.
 - **2026-12-31 (user): No border around the shell and the editor.** They look like the logs.
 - **2026-12-31 (user): New opens on a blank compose file**, with "From docker run" second.
+- **2026-12-31 (user): Update indicator beside the machine picker**, checked once a day at 03:00 IST. Its menu updates all apps with one click, or only the ticked ones. Never by itself. Asks the registry for the digest, so nothing is downloaded.
 - **2026-12-31 (user): Smooth and seamless, without losing speed.** Short movements on opacity and transform only, nothing waits for an animation, and nothing is redrawn that did not change.
 
 ## Safety

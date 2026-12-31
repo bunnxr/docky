@@ -123,6 +123,33 @@ function header(route) {
 
 // Machine picker: a button that opens the list of machines
 const hostBtn = (id) => { const h = hosts.find((x) => x.id === id); return `<button class="hostbtn" aria-haspopup="menu" aria-expanded="false" aria-label="Machine: ${h ? esc(h.name) : 'all'}">${h ? `<i class="dot ${h.online ? 'running' : 'error'}"></i>` : ''}<span>${h ? esc(h.name) : 'All machines'}</span>${icon('down')}</button>`; };
+// Newer images found by the nightly check (03:00 IST), for the machines shown. Counted per app, so a stack counts once.
+const updatesOf = (st) => st.services.filter((v) => v.update && v.state !== 'none');
+const updBtn = () => { const n = stacks().filter((st) => st.host.online && updatesOf(st).length).length; return `<button class="upd" data-upd aria-haspopup="menu" aria-expanded="false" ${n ? '' : 'data-none'}>${n ? `<i class="dot"></i>${n} update${n > 1 ? 's' : ''}` : 'Up to date'}</button>`; };
+// Everything is ticked, so one click updates all of it. Other machines have no compose file here, and Docky cannot replace itself.
+function updMenu(btn) {
+  const apps = stacks().filter((st) => st.host.online && updatesOf(st).length);
+  const can = (st) => st.host.local && !st.self && !st.broken;
+  pop(btn, (el) => {
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', 'Updates');
+    el.innerHTML = apps.map((st, i) => {
+      const note = st.self ? 'update it on the server' : st.broken ? 'compose file invalid' : !can(st) ? `update it on ${st.host.name}` : st.services.length > 1 ? updatesOf(st).map((v) => v.name).join(', ') : '';
+      return `<label class="uprow"><input type="checkbox" value="${i}" ${can(st) ? 'checked' : 'disabled'}><span>${esc(st.name)}</span><em>${esc(note)}</em></label>`;
+    }).join('') + `<div class="upfoot"><span class="when">Checked today at 03:00</span>${apps.some(can) ? '<button class="btn primary sm" data-go></button>' : ''}</div>`;
+    const go1 = $('[data-go]', el), boxes = $$('input', el).filter((x) => !x.disabled);
+    if (!go1) return;
+    const label = () => { const n = boxes.filter((x) => x.checked).length; go1.disabled = !n; go1.textContent = n === boxes.length && n > 1 ? `Update all ${n}` : n ? `Update ${n}` : 'Update'; };
+    el.onchange = label;
+    go1.dataset.first = '';
+    go1.onclick = () => {
+      const items = boxes.filter((x) => x.checked).map((x) => { const st = apps[x.value], vs = updatesOf(st); return { st, svcs: vs.length === st.services.length ? null : vs.map((v) => v.name) }; });
+      closePop();
+      deploy(items, 'update');
+    };
+    label();
+  }, { cls: 'upd-menu' });
+}
 function hostMenu(btn, cur, all, pick) {
   pop(btn, (el) => {
     for (const h of [...(all ? [{ id: 'all', name: 'All machines' }] : []), ...hosts]) {
@@ -139,11 +166,13 @@ function hostMenu(btn, cur, all, pick) {
 
 // ---------------------------------------------------------------- home
 function home() {
+  const bar = () => `${hostBtn(S.show)}${updBtn()}<button class="link" data-all></button>`;
   document.title = 'Docky';
   main.innerHTML = `<div class="page"><h1 class="sr">Containers</h1>
-    <div class="tools home">${hostBtn(S.show)}<button class="link" data-all></button></div>
+    <div class="tools home">${bar()}</div>
     <div class="table" role="table" aria-label="Containers"></div></div>`;
-  $('.hostbtn', main).onclick = (e) => hostMenu(e.currentTarget, S.show, true, (id) => { S.show = id; keep(); patch($('.tools.home'), `${hostBtn(id)}<button class="link" data-all></button>`); refresh(); });
+  $('.hostbtn', main).onclick = (e) => hostMenu(e.currentTarget, S.show, true, (id) => { S.show = id; keep(); refresh(); });
+  $('.tools.home').addEventListener('click', (e) => { const b = e.target.closest('[data-upd]'); if (b) updMenu(b); });
   const table = $('.table');
 
   const ports = (v, st) => {
@@ -181,6 +210,7 @@ function home() {
     const f = document.activeElement?.dataset, fk = f?.row ? [f.act, f.row] : f?.fold ? ['fold', f.fold] : null;
     const multi = stacks().filter((x) => x.services.length > 1);
     const allShut = multi.every((x) => S.shut.has(sid(x)));
+    patch($('.tools.home'), bar());
     $('[data-all]').textContent = allShut ? 'Expand all' : 'Collapse all';
     $('[data-all]').hidden = !multi.length;
     $('[data-all]').onclick = () => { multi.forEach((x) => (allShut ? S.shut.delete(sid(x)) : S.shut.add(sid(x)))); refresh(); };
@@ -374,7 +404,7 @@ function mountFiles(pane, st) {
 
 // ---------------------------------------------------------------- deploy
 let job = null;
-// kind: 'start' is up -d, 'deploy' pulls and recreates
+// kind: 'start' is up -d, 'deploy' pulls and recreates, 'update' pulls and replaces what changed
 function deploy(items, kind = 'start', order) {
   job = { items: items.map((it) => ({ ...it, state: 'wait', p: 0, log: [] })), kind, phase: 'order' };
   if (location.hash === '#/deploy') render(); else go('/deploy');
@@ -382,6 +412,8 @@ function deploy(items, kind = 'start', order) {
 }
 const target = (it) => (it.svcs ? ` ${it.svcs.join(' ')}` : '');
 const cmdsOf = (it, kind = job.kind) => (kind === 'start' ? [`${inDir(it.st)} up -d${target(it)}`]
+  // up replaces only what changed; services that are stopped stay stopped
+  : kind === 'update' ? [`${inDir(it.st)} pull${target(it)}`, `${inDir(it.st)} up ${!it.st.services.some(isUp) ? '--no-start' : it.st.services.every(isUp) ? '-d' : `-d ${it.st.services.filter(isUp).map((v) => v.name).join(' ')}`}`]
   : [`${inDir(it.st)} pull${target(it)}`, `${inDir(it.st)} up -d --force-recreate${it.svcs ? target(it) : ' --remove-orphans'}`]);
 function deployPage() {
   document.title = 'Start - Docky';
@@ -395,10 +427,10 @@ function drawJob() {
   const f = document.activeElement?.dataset, fk = f?.mv ? `[data-mv="${f.mv}"][data-n="${f.n}"]` : null;
   const { items, phase } = job;
   const done = items.filter((i) => i.state === 'done').length, failed = items.filter((i) => i.state === 'failed').length, now = items.findIndex((i) => i.state === 'pull' || i.state === 'up');
-  const pull = job.kind === 'deploy', did = pull ? 'recreated' : 'started';
-  const title = phase === 'order' ? (pull ? 'Pull and recreate' : 'Start') : phase === 'run' ? `${pull ? 'Recreating' : 'Starting'} ${Math.max(1, now + 1)} of ${items.length}` : failed ? (done ? `${done} ${did}, ${failed} failed` : `${failed} failed`) : `${done} ${did}`;
+  const upd = job.kind === 'update', pull = job.kind === 'deploy', did = upd ? 'updated' : pull ? 'recreated' : 'started', doing = upd ? 'Updating' : pull ? 'Recreating' : 'Starting';
+  const title = phase === 'order' ? (pull ? 'Pull and recreate' : 'Start') : phase === 'run' ? `${doing} ${Math.max(1, now + 1)} of ${items.length}` : failed ? (done ? `${done} ${did}, ${failed} failed` : `${failed} failed`) : `${done} ${did}`;
   const sub = phase === 'order' ? 'One after the other, from the top. If one fails, the rest still go on.' : phase === 'run' ? 'You can leave this page. It keeps going.' : failed ? `${failed > 1 ? 'The failed ones were' : 'The failed one was'} skipped, with nothing changed there.` : 'Everything is up.';
-  const say = { wait: 'Waiting', pull: 'Pulling images', up: pull ? 'Recreating' : 'Starting', done: 'Done', failed: 'Failed', skip: 'Not started' };
+  const say = { wait: 'Waiting', pull: 'Pulling images', up: doing, done: 'Done', failed: 'Failed', skip: upd ? 'Not updated' : 'Not started' };
   patch(box, `<div class="dhead"><h1>${title}</h1><p>${sub}</p></div>
     <ol class="dlist">${items.map((it, i) => `<li data-i="${i}" data-s="${it.state}" ${phase === 'order' && items.length > 1 ? 'draggable="true"' : ''}>
       <div class="dline">${phase === 'order' ? (items.length > 1 ? `<span class="grip" aria-hidden="true">${icon('grip')}</span>` : '') : `<span class="dst">${it.state === 'pull' || it.state === 'up' ? spin : it.state === 'done' ? icon('check') : it.state === 'failed' ? icon('x') : '<i class="dot none"></i>'}</span>`}
@@ -439,8 +471,8 @@ async function runJob() {
   const draw = () => { if (job === j) drawJob(); };
   for (const it of j.items) {
     if (j.halt) { it.state = 'skip'; continue; }
-    const t0 = Date.now(), vs = it.st.services.filter((v) => !it.svcs || it.svcs.includes(v.name)), cmds = cmdsOf(it);
-    const pull = j.kind === 'deploy' || vs.some((v) => v.state === 'none');
+    const t0 = Date.now(), vs = it.st.services.filter((v) => !it.svcs || it.svcs.includes(v.name)), cmds = cmdsOf(it), off = j.kind === 'update' ? vs.filter((v) => !isUp(v)).map((v) => [v, v.state]) : [];
+    const pull = j.kind !== 'start' || vs.some((v) => v.state === 'none');
     it.state = pull ? 'pull' : 'up';
     draw();
     let failed = false;
@@ -458,6 +490,7 @@ async function runJob() {
       for (const [k, v] of vs.entries()) { const n = cname(it.st, v); if (j.kind === 'start' && isUp(v)) { upd(it, ` Container ${n}  Running`); it.p = 1; continue; } upd(it, ` Container ${n}  ${j.kind === 'start' ? 'Starting' : 'Recreate'}`); await wait(280); upd(it, ` Container ${n}  Started`); it.p = 0.75 + ((k + 1) / vs.length) * 0.25; upd(it); v.size ||= 380; v.state = it.st.name === 'vaultwarden' ? 'error' : 'running'; v.since = 'now'; v.ram ??= 90; v.cpu ??= 0.4; }
       await wait(200);
     }
+    if (pull && !failed) { vs.forEach((v) => delete v.update); for (const [v, s] of off) v.state = s; }
     it.state = failed ? 'failed' : 'done';
     it.time = ((Date.now() - t0) / 1000).toFixed(1);
     draw();

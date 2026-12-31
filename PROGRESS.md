@@ -14,7 +14,7 @@
 ## Questions for the user
 
 - `build:` services: Docky cannot build images, because Compose needs buildx for it (about 25 MB more to download, 75 MB on disk). Leave it out (current choice) or add it?
-- "Pull and recreate" was only in the top Start menu, now removed, as was starting several stacks at once in a chosen order. Put "Pull and recreate" in each stack's menu? The mock-up still has the code for both (order screen, recreate progress), not reachable for now.
+- "Pull and recreate" and starting several stacks in a chosen order lost their place when the top Start menu was removed. The update menu now covers updating. Is a forced recreate still wanted in each stack's menu? The mock-up still has the code for both (order screen, recreate progress), not reachable for now.
 
 ## Next
 
@@ -42,4 +42,5 @@
 - Start and Stop buttons at the top removed, with their menus.
 - Shell and editor without border or box, like the logs.
 - New: blank compose first, then from docker run.
+- Update indicator beside the machine picker with a menu to update all or chosen apps, with fake results. The nightly check is described in ARCHITECTURE.md section 13.
 - Smoother: pages cross-fade, rows and tabs update in place, logs slide, scroll position kept. Rules in ARCHITECTURE.md section 16.

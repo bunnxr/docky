@@ -12,7 +12,7 @@ const local = [
     s('gluetun', 'qmcgaw/gluetun:v3', 43, { cpu: 3.2, ram: 61, down: 8420, up: 1130, ports: ['8080:8080', '9696:9696'] }),
     s('prowlarr', 'lscr.io/linuxserver/prowlarr:latest', 181, { cpu: 0.3, ram: 164, down: 2, up: 1, net: 'service' }),
     s('qbittorrent', 'lscr.io/linuxserver/qbittorrent:latest', 198, { cpu: 11.6, ram: 612, net: 'service' }),
-    s('sonarr', 'lscr.io/linuxserver/sonarr:latest', 204, { cpu: 0.6, ram: 231, down: 4, up: 2, ports: ['8989:8989'] }),
+    s('sonarr', 'lscr.io/linuxserver/sonarr:latest', 204, { update: true, cpu: 0.6, ram: 231, down: 4, up: 2, ports: ['8989:8989'] }),
   ] },
   { name: 'forgejo', services: [
     s('server', 'codeberg.org/forgejo/forgejo:11', 172, { cpu: 0.7, ram: 143, down: 3, up: 9, ports: ['3000:3000', '2222:22'] }),
@@ -20,12 +20,12 @@ const local = [
   ] },
   { name: 'homeassistant', services: [s('homeassistant', 'ghcr.io/home-assistant/home-assistant:stable', 1840, { net: 'host', cpu: 2.4, ram: 498, since: '6 d' })] },
   { name: 'immich', services: [
-    s('server', 'ghcr.io/immich-app/immich-server:release', 1490, { cpu: 18.3, ram: 734, down: 3260, up: 412, ports: ['2283:2283'], since: '2 d' }),
-    s('machine-learning', 'ghcr.io/immich-app/immich-machine-learning:release', 1210, { cpu: 42.7, ram: 1380, down: 88, up: 14, since: '2 d' }),
+    s('server', 'ghcr.io/immich-app/immich-server:release', 1490, { update: true, cpu: 18.3, ram: 734, down: 3260, up: 412, ports: ['2283:2283'], since: '2 d' }),
+    s('machine-learning', 'ghcr.io/immich-app/immich-machine-learning:release', 1210, { update: true, cpu: 42.7, ram: 1380, down: 88, up: 14, since: '2 d' }),
     s('database', 'ghcr.io/immich-app/postgres:14-vectorchord', 604, { cpu: 4.9, ram: 322, down: 61, up: 204, since: '2 d' }),
     s('redis', 'valkey/valkey:8-bookworm', 119, { cpu: 0.3, ram: 12, down: 5, up: 7, since: '2 d' }),
   ] },
-  { name: 'jellyfin', services: [s('jellyfin', 'jellyfin/jellyfin:10.10', 1120, { cpu: 7.8, ram: 541, down: 34, up: 6210, ports: ['8096:8096'], since: '9 d' })] },
+  { name: 'jellyfin', services: [s('jellyfin', 'jellyfin/jellyfin:10.10', 1120, { update: true, cpu: 7.8, ram: 541, down: 34, up: 6210, ports: ['8096:8096'], since: '9 d' })] },
   { name: 'mealie', services: [s('mealie', 'ghcr.io/mealie-recipes/mealie:v2.8.0', 418, { state: 'stopped', since: '3 w', ports: ['9925:9000'] })] },
   { name: 'monitoring', services: [
     s('grafana', 'grafana/grafana:12.0', 722, { cpu: 0.5, ram: 127, down: 2, up: 3, ports: ['3300:3000'] }),
@@ -48,7 +48,7 @@ const local = [
 ];
 
 const nas = [
-  { name: 'minio', services: [s('minio', 'minio/minio:latest', 175, { cpu: 0.6, ram: 188, down: 41, up: 960, ports: ['9000:9000', '9001:9001'], since: '22 d' })] },
+  { name: 'minio', services: [s('minio', 'minio/minio:latest', 175, { update: true, cpu: 0.6, ram: 188, down: 41, up: 960, ports: ['9000:9000', '9001:9001'], since: '22 d' })] },
   { name: 'scrutiny', services: [
     s('web', 'ghcr.io/analogj/scrutiny:master-web', 131, { cpu: 0.2, ram: 36, down: 1, up: 1, ports: ['8082:8080'], since: '22 d' }),
     s('influxdb', 'influxdb:2.7', 389, { cpu: 0.4, ram: 121, down: 3, up: 2, since: '22 d' }),

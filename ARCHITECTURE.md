@@ -11,12 +11,12 @@ browser --HTTP/WebSocket--> docky (one Go program, frontend embedded)
                               |-- Docker Engine API: local socket, extra hosts
                               |-- docker-compose binary: stack actions, validation (local host only)
                               |-- docker folder (same path inside and outside)
-                              `-- /data/docky.json (login, hosts, settings)
+                              `-- /data/docky.json (login, hosts, settings, update check)
 ```
 
 - Docky holds hosts, stacks and containers in memory. Docker events and file watching keep it current. Page loads never wait for Docker.
 - The first HTML contains the whole state, so the list is painted without another request.
-- Nothing polls when nobody is watching.
+- Nothing polls when nobody is watching. The one exception is the update check, once a day (section 13).
 
 | Part | Version (checked 2026-12-31) |
 |---|---|
@@ -75,7 +75,7 @@ IDs: a host is `local` or 8 random hex characters; a container is its full Docke
 
 ```ts
 State     { boot: string, rev: number, hosts: Host[], stacks: Stack[], containers: Container[],
-            jobs: Job[], settings: Settings, notices: Notice[] }
+            jobs: Job[], settings: Settings, notices: Notice[], updates: Updates }
 
 Host      { id, name, kind: "local"|"socket"|"tcp", address, tls: boolean,
             state: "connecting"|"up"|"down", error: string|null,
@@ -97,6 +97,7 @@ Container { host, id, name, image, imageId, imageSize: number|null,
 Problem   { severity: "error"|"warning", message, path: string|null, line: number|null }
 Settings  { authEnabled: boolean, username: string|null, dockerDir: string, allowedHosts: string[], version: string }
 Notice    { id, severity: "warning"|"error", message }
+Updates   { checkedAt: string|null, containers: string[], failed: number }   // container IDs with a newer image; section 13
 ```
 
 `boot` changes whenever Docky starts. `rev` goes up by one per patch.
@@ -284,7 +285,7 @@ Common: ping every 30 s, close if no answer in 10 s. The client reconnects after
 Server to client, JSON:
 ```ts
 { type: "state", state: State }                       // only when patches cannot bridge the gap
-{ type: "patch", rev, hosts?, stacks?, containers?, jobs?, settings?, notices?,
+{ type: "patch", rev, hosts?, stacks?, containers?, jobs?, settings?, notices?, updates?,
   removed?: { hosts?: string[], stacks?: string[], containers?: string[], jobs?: string[] } }
 { type: "stats", host, at, items: { [containerId]: [cpu, mem, memLimit, up, down] } }
 { type: "joblog", job, item: number, lines: string[] }
@@ -293,7 +294,7 @@ Client to server:
 ```ts
 { type: "watch", stats: boolean, job: string|null }
 ```
-- Patches carry whole objects (a whole `Container`), replaced by ID. `settings` and `notices` are replaced entirely.
+- Patches carry whole objects (a whole `Container`), replaced by ID. `settings`, `notices` and `updates` are replaced entirely.
 - `boot` and `rev` come from the state in the page. The server keeps the last 256 patches; if `boot` matches and `rev` is in range it sends only those, otherwise `state`. A normal page load therefore gets the state once.
 - The client sends `stats: false` when the tab is hidden and `true` when visible. The default is `false`.
 - `watch.job` streams that job's log, starting with what exists so far.
@@ -350,7 +351,7 @@ The last two are not faults in the compose file; often the `.env` just has not b
 ## 10. Jobs
 
 ```ts
-Job     { id, action: "deploy"|"start"|"stop"|"restart"|"down",
+Job     { id, action: "deploy"|"update"|"start"|"stop"|"restart"|"down",
           state: "queued"|"running"|"done"|"failed"|"canceled",
           createdAt, finishedAt: string|null, items: JobItem[] }
 JobItem { stack, services: string[], state: "queued"|"pulling"|"working"|"done"|"failed"|"canceled",
@@ -363,16 +364,18 @@ Empty `services` means the whole stack. All commands run in the stack folder.
 | Action | Whole stack | Chosen services |
 |---|---|---|
 | `deploy` | `docker compose pull`, then `docker compose up -d --force-recreate --remove-orphans` | `docker compose pull web`, then `docker compose up -d --force-recreate web` |
+| `update` | `docker compose pull <services with an update>`, then `docker compose up -d <running services>` (no names when all run) | same |
 | `start` | `docker compose up -d` | `docker compose up -d web` |
 | `stop` | `docker compose stop` | `docker compose stop web` |
 | `restart` | `docker compose restart` | `docker compose restart web` |
 | `down` | `docker compose down` | not allowed |
 
 - `start` is the quick one: it creates what is missing and pulls only images that are not there. `deploy` is dockbox's flow.
+- `update` lets Compose replace only what has a new image. All running services are named, not just the updated ones, so a service that shares another one's network (`network_mode: service:x`) is replaced with it. Stopped services stay stopped: they get `docker compose up --no-start <names>` instead, so they use the new image at the next start.
 - For chosen services Compose also starts the services they depend on; a dependency whose configuration changed is recreated. Everything else is left alone. `--no-deps` is not used, since an app would then start without its database.
 - `down` removes containers and networks, never volumes or files.
 - **Order.** Items run from top to bottom in the order sent. A failed item is recorded and the next one runs. The job is `failed` if any item failed.
-- **At the same time.** One `deploy` job runs at a time; more wait in order. Other actions do not wait for it, so stopping one stack works while another pulls. Each stack has a lock: a second job on it waits. A direct container action on a locked stack gives 409 `busy`. An identical waiting job is returned instead of adding a second.
+- **At the same time.** One `deploy` or `update` job runs at a time; more wait in order. Other actions do not wait for it, so stopping one stack works while another pulls. Each stack has a lock: a second job on it waits. A direct container action on a locked stack gives 409 `busy`. An identical waiting job is returned instead of adding a second.
 - **Browser closed.** Jobs belong to the server and carry on. A page opened later finds them in the state and can watch the log.
 - **Docky restarts.** The running command dies with it and the queue is lost; containers stay as they were at that moment. Jobs are kept in memory only (last 20, log up to 1 MB per item).
 - **Cancel.** SIGINT to the process group, SIGKILL after 10 s, remaining items `canceled`.
@@ -456,6 +459,15 @@ Usage { count, active, size, reclaimable }
 - **Free space, local host only.** `statfs` on `/` inside the container gives the disk that holds Docker's data (overlay passes the call to its upper folder), and `statfs` on the docker folder gives that one. Shown once if they are the same disk. For other hosts `free` is `null`, because the Docker API does not report it. Not yet tested inside a container.
 - **Clean-up** shows a list first. Ticked at the start: untagged images and build cache. Listed but not ticked: unused tagged images, stopped containers. Volumes are shown with their size and never deleted, since they hold data.
 - Docky deletes exactly the items sent, by reference and without force, not with `prune`; something that came into use meanwhile fails safely and is reported. Build cache uses `POST /build/prune?all=true`. `freed` is the difference between `df` before and after.
+
+### Update check
+- Runs once a day at 03:00 IST (Asia/Kolkata), which is 21:30 UTC all year: no daylight saving, so no time zone data is needed. One timer, never at start or on page load. If Docky was off at that time, it waits for the next night.
+- Covers the images of all containers on every connected host, stopped ones included. Each image name is asked once, 4 at a time, 10 s limit.
+- Ask the registry with `HEAD /v2/<name>/manifests/<tag>` (anonymous token, `Accept` with the index and manifest types) and compare `Docker-Content-Digest` with the image's `RepoDigests`. Nothing is downloaded. An update is a new image under **the same tag**; `:10.10` never reports `:10.11`.
+- Skipped: images pinned by digest and images built locally. Private registries and errors count in `failed` and are never shown as up to date.
+- The newest digest per image is kept in `/data/docky.json`, so a restart does not lose the result. `containers` is worked out again when a container or image changes, so an updated app leaves the list at once.
+- The list page shows one small line beside the machine picker: "3 updates" (apps, a stack counts once, following the picker), "Up to date", or "Not checked yet". A click opens a menu with every app ticked, the time of the check and one button ("Update all 3", or "Update 2" after unticking), which starts one `update` job at once and shows its progress and report. Apps on other machines are listed but cannot be ticked, because their compose files are not here; neither can Docky's own stack or one with an invalid compose file. When `failed` is not 0 the list says how many could not be checked.
+- Not yet tested against real registries.
 
 ## 14. Hosts
 

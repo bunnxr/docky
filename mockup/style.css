@@ -122,6 +122,14 @@ input[type=checkbox]:disabled { opacity: .35; cursor: default; }
 .tools .find { width: 260px; }
 .tools.home { margin-bottom: 12px; } .tools.home .link { margin-left: auto; }
 .hostbtn .dot.blank, .item .dot.blank { visibility: hidden; }
+.upd { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 8px; margin-left: -6px; border-radius: 8px; color: var(--muted); font-size: 14px; }
+.upd .dot { width: 7px; height: 7px; background: var(--info); } .when { padding: 8px 12px 6px; font-size: 13px; color: var(--muted); }
+.upd-menu { width: min(380px, 100vw - 24px); padding: 8px; }
+.uprow { display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 0 10px; border-radius: 9px; cursor: pointer; font-weight: 500; } .uprow span { white-space: nowrap; }
+.uprow em { margin-left: auto; color: var(--muted); font-size: 13px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .uprow:has(:disabled) { cursor: default; color: var(--muted); }
+.upfoot { display: flex; align-items: center; justify-content: space-between; min-height: 42px; padding: 6px 4px 2px 0; } .upfoot .when { padding: 0 10px; }
+@media (hover: hover) { .uprow:not(:has(:disabled)):hover { background: #363636; } }
+@media (hover: hover) { .upd:hover { color: #fff; } }
 .tools.home .hostbtn { margin-left: -8px; font-size: 15px; color: #fff; }
 .mach { display: flex; align-items: baseline; gap: 12px; padding: 22px 0 6px; font: 500 14px/1.4 var(--display); }
 .mach b { font-weight: 600; color: var(--muted); } .row.th + .mach { padding-top: 8px; }
