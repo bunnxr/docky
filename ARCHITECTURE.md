@@ -49,6 +49,7 @@ internal/files/          file manager inside the docker folder
 internal/convert/        docker run -> compose
 internal/explain/        failed starts and crashes in plain words
 internal/metrics/        stats polling and formulas
+internal/mdns/           answers for docky.local on the home network
 internal/web/            routes, JSON helpers, WebSockets, first page
 web/                     Svelte app (plain JavaScript): src/, public/, vite.config.js
 web/embed.go             go:embed of web/dist
@@ -65,10 +66,19 @@ Dependencies go one way: `web` -> `jobs`, `files`, `convert`, `metrics`, `state`
 | Variable | Default | Meaning |
 |---|---|---|
 | `DOCKY_DIR` | `/docker` | The docker folder. Must be mounted at the same path as on the host |
-| `DOCKY_ADDR` | `:5005` | Listen address |
+| `DOCKY_ADDR` | `:5005` | Listen address. `:80` gives `http://docky.local` without a number |
+| `DOCKY_NAME` | `docky` | Name on the home network, as `<name>.local`. Empty turns it off |
 | `DOCKY_DATA` | `/data` | App data |
 
 Everything else is set in the app.
+
+### docky.local
+
+- Docky answers mDNS questions for `docky.local` itself (`internal/mdns`), so nothing has to be installed on the host or set in a router. It needs `network_mode: host`: multicast from the home network does not reach a container on a Docker bridge.
+- Joins 224.0.0.251:5353 with address reuse, so it works beside Avahi. Skips loopback, Docker, bridge, veth and VPN interfaces. Answers with the IPv4 address of the interface the question came in on, plus an NSEC record saying there is no IPv6, or some devices wait for it.
+- Before using the name it asks whether another machine has it. If so it takes `docky-2.local` and so on, and shows the name in Settings. It follows address changes and says goodbye on stop.
+- If port 5353 cannot be used, Docky logs one line and runs without the name.
+- The port stays 5005. Taking port 80 by itself would stop a reverse proxy from starting.
 
 ## 3. State model
 
@@ -181,7 +191,7 @@ Access to Docky equals root on the host, so this part has no shortcuts.
 - **Session.** 32 random bytes in the cookie `docky_session`: `HttpOnly`, `SameSite=Lax`, `Path=/`, 30 days, renewed at most once a day. `Secure` is added when the request came over TLS or with `X-Forwarded-Proto: https`. Only the SHA-256 of the token is stored. Changing the password ends all other sessions.
 - **Rate limit.** Per connecting address: after 5 failures, wait 30 s, doubling up to 15 min; success clears it. `X-Forwarded-For` is ignored, so behind a proxy all visitors share one count. Same message and same work for a wrong username and a wrong password.
 - **Off and on.** Settings can turn login off after asking for the password. The account is kept, so turning it on again needs only the same password. The UI says plainly that anyone who can reach the port then controls the host.
-- **Host check while login is off.** Without a cookie, a hostile website could reach Docky by pointing its own name at the server (DNS rebinding). So while login is off, the `Host` header must be an IP address, `localhost`, or a name in `allowedHosts`; otherwise 403 `bad_host`. The name in use when login is turned off is added automatically.
+- **Host check while login is off.** Without a cookie, a hostile website could reach Docky by pointing its own name at the server (DNS rebinding). So while login is off, the `Host` header must be an IP address, `localhost`, Docky's own `.local` name, or a name in `allowedHosts`; otherwise 403 `bad_host`. The name in use when login is turned off is added automatically.
 - **Cross-site requests.** `http.CrossOriginProtection` from the standard library on all routes. It lets GET through, so no GET may change anything.
 - **WebSockets.** Upgrades are GETs, so they are checked separately: session first, then `Origin` host must equal `Host` (the default of `coder/websocket`; never set `InsecureSkipVerify`). A missing `Origin` is allowed only with a valid session. Open sockets are closed with code 4401 when their session ends.
 - **Forgotten password.** `docker exec docky docky reset-login` then `docker restart docky`: the command leaves a `/data/reset-login` marker, and the next start removes the account and sessions, turns login on and keeps the hosts. A marker, so the running program cannot overwrite the change.
@@ -592,7 +602,7 @@ Measured by the tester on the release image, amd64, 50 containers of which 30 ru
 1. `node:24-alpine` on `$BUILDPLATFORM`: `npm ci`, `npm run build` (compiles the schema, writes br and gz files).
 2. `golang:1.27-alpine` on `$BUILDPLATFORM`: `CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION"`.
 3. `alpine:3.25` on `$BUILDPLATFORM`: download `docker-compose-linux-x86_64` or `-aarch64` v5.8.1 from GitHub and check it against its `.sha256`.
-4. `alpine:3.25`: copy both binaries to `/usr/local/bin/`. `EXPOSE 5005`, `VOLUME /data`, `ENTRYPOINT ["docky"]`. No `RUN` here, so no emulation is needed for arm64.
+4. `alpine:3.25`: copy both binaries to `/usr/local/bin/`. `VOLUME /data`, `ENTRYPOINT ["docky"]`. No `RUN` here, so no emulation is needed for arm64.
 
 Runs as root: it needs the socket and must keep file owners.
 
@@ -605,6 +615,7 @@ A phase is finished when the tester has run its checks. "Refused" below always m
 **Phase 1: skeleton, login, list.** `store`, `auth`, `engine` (list, events), `stacks`, `state`, live socket, first page, home screen, Dockerfile.
 - Setup works once; before it every API call gives 403; a second setup is refused.
 - Sixth wrong password gives 429. Cookie flags are right. A POST and a WebSocket with a foreign `Origin` are refused.
+- `docky.local:5005` opens from a computer and a phone on the same network, also with Avahi running on the host and with login off. A second Docky gets `docky-2.local`. With 5353 blocked Docky still starts.
 - Login off and on works; with it off a foreign `Host` is refused. `reset-login` works.
 - Samples appear with the right status: running, partial, stopped, inactive, broken file, each of the four names, two files in one folder, `name:` set, folder with capitals.
 - Starting, stopping and removing with the docker CLI shows up without a reload. Restarting the Docker service recovers.

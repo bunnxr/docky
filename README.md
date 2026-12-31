@@ -14,10 +14,11 @@ services:
     image: ghcr.io/OWNER/docky:latest
     container_name: docky
     restart: unless-stopped
-    ports:
-      - "5005:5005"
+    network_mode: host
     environment:
       DOCKY_DIR: ${DOCKY_DIR:-/docker}
+      DOCKY_ADDR: ${DOCKY_ADDR:-:5005}
+      DOCKY_NAME: ${DOCKY_NAME-docky}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${DOCKY_DIR:-/docker}:${DOCKY_DIR:-/docker}
@@ -33,7 +34,7 @@ Then:
 docker compose up -d
 ```
 
-Open `http://your-server:5005` and choose a username and password. Do this straight away: the first person to open the page creates the account.
+Open `http://docky.local:5005`, or `http://your-server:5005` with your server's address, and choose a username and password. Do this straight away: the first person to open the page creates the account.
 
 ## Your docker folder
 
@@ -64,7 +65,8 @@ The folder has the same path inside Docky as on the server. Keep it that way, or
 | What | Where |
 |---|---|
 | Docker folder | `DOCKY_DIR`, default `/docker` |
-| Port | the first number in `"5005:5005"` |
+| Port | `DOCKY_ADDR`, default `:5005`. With `:80` the address is just `http://docky.local` |
+| Name on your network | `DOCKY_NAME`, default `docky`, which gives `docky.local`. Leave it empty to turn it off |
 | Password, login on or off | Settings page |
 | Other Docker hosts | Hosts page |
 
@@ -107,6 +109,8 @@ Other hosts have containers, logs, shell, metrics, images and disk use. Compose 
 
 ## Good to know
 
+- `docky.local` works on your home network only. Over a VPN such as Tailscale, or if a device does not find it, use the server's address.
+- Docky uses the server's own network (`network_mode: host`), because `docky.local` does not work without it.
 - Services with `build:` cannot be built by Docky. Build them on the server first; after that Docky can start and stop them.
 - Deleting a container never deletes its folder or volumes.
 - A container on the host network has no network figures, because Docker does not count them.
