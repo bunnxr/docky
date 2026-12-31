@@ -192,8 +192,10 @@ function home() {
     return isUp(v) ? shown : `<span class="dim">${v.ports.map((p) => p.split(':')[0]).join(' ')}</span>`;
   };
   const metrics = (v, key) => {
-    if (!isUp(v)) return '<span class="c n"></span>'.repeat(4);
-    return ['cpu', 'ram', 'down', 'up'].map((m) => `<span class="c n ${m}" role="cell" ${v.net === 'host' && (m === 'down' || m === 'up') ? '' : `data-m="${m}" data-id="${key}"`}></span>`).join('');
+    if (!isUp(v)) return `<span class="c n"></span><span class="c n"></span><span class="c n img">${v.size ? mb(v.size) : ''}</span><span class="c n"></span><span class="c n"></span>`;
+    const net = v.net === 'host' ? '<span class="dim" title="Uses the host network, so Docker cannot count its traffic">&ndash;</span>' : null;
+    return `<span class="c n" role="cell" data-m="cpu" data-id="${key}"></span><span class="c n" role="cell" data-m="ram" data-id="${key}"></span><span class="c n img" role="cell">${mb(v.size)}</span>
+      <span class="c n dn" role="cell" ${net ? '' : `data-m="down" data-id="${key}"`}>${net ?? ''}</span><span class="c n upn" role="cell" ${net ? '' : `data-m="up" data-id="${key}"`}>${net ?? ''}</span>`;
   };
   const buttons = (st, v, key) => {
     const some = (f) => (v ? f(v) : st.services.some(f));
@@ -212,7 +214,7 @@ function home() {
     const shut = S.shut.has(sid(st));
     const up = st.services.filter(isUp).length, busy = st.services.some((v) => v.busy);
     const s = busy ? 'busy' : st.services.some((v) => v.state === 'error') ? 'error' : up === st.services.length ? 'running' : up ? 'part' : st.services.every((v) => v.state === 'none') ? 'none' : 'stopped';
-    const agg = shut && up ? ['cpu', 'ram', 'down', 'up'].map((m) => `<span class="c n ${m}" data-m="${m}" data-sum="${esc(sid(st))}"></span>`).join('') : '<span class="gap"></span>';
+    const agg = shut && up ? ['cpu', 'ram', 'img', 'down', 'up'].map((m) => (m === 'img' ? `<span class="c n img">${mb(st.services.reduce((a, v) => a + v.size, 0))}</span>` : `<span class="c n" data-m="${m}" data-sum="${esc(sid(st))}"></span>`)).join('') : '<span class="gap"></span>';
     return `<div class="row head ${inactive(st) ? 'idle' : ''}" role="row" data-k="${esc(sid(st))}" data-s="${s}"><button class="name" role="cell" data-fold="${esc(sid(st))}" aria-expanded="${!shut}"><span>${esc(st.name)}</span>${flag(s)}${icon('chev')}</button><span class="c st" role="cell">${busy ? esc(st.services.find((v) => v.busy && v.busy !== 'Waiting')?.busy ?? 'Waiting') : up === st.services.length ? `${up} running` : up ? `${up} of ${st.services.length} running` : inactive(st) ? esc(st.host.name) : st.services.every((v) => v.state === 'none') ? 'Not created' : `Stopped`}</span>${agg}${shut && up ? '<span></span>' : ''}${buttons(st, null, sid(st))}</div>${shut ? '' : vs.map((v) => line(st, v, true) + (st.run?.only === v.name ? box : '')).join('')}${shut || !st.run?.only ? box : ''}`;
   };
   // Every container on its own row, by container name. The output box goes under the row it belongs to.
@@ -236,7 +238,7 @@ function home() {
     const more = idle.length ? `<div class="row inact" role="row" data-k="inactive" data-s="none"><button class="name" role="cell" data-idle aria-expanded="${open}"><span>Inactive</span><em>${idle.length}</em>${icon('chev')}</button></div>${open ? idle.map(group).join('') : ''}` : '';
     const down = off.map((h) => (hs.length > 1 ? `<div class="mach" role="row" data-k="m ${esc(h.id)}"><b role="cell">${esc(h.name)}</b><span class="err" role="cell">${esc(h.error)}</span></div>` : `<p class="empty" data-k="e ${esc(h.id)}"><b>${esc(h.name)} is not answering.</b> ${esc(h.error)} on ${esc(h.addr)}. <a tabindex="0" role="link" data-to="#/hosts">Open Hosts</a></p>`)).join('');
     const rows = ((S.view === 'stacks' ? act.map(group).join('') : flat(act)) + more || (off.length < hs.length ? '<p class="empty" data-k="e">No containers here yet.</p>' : '')) + down;
-    patchList(table, `${hs.some((h) => h.online) ? `<div class="row th" role="row" data-k="th"><span role="columnheader">Name</span><span role="columnheader">Status</span><span class="n" role="columnheader">CPU</span><span class="n" role="columnheader">RAM</span><span class="n" role="columnheader">Down</span><span class="n" role="columnheader">Up</span><span class="ports" role="columnheader">Ports</span><span></span></div>` : ''}${rows}`);
+    patchList(table, `${hs.some((h) => h.online) ? `<div class="row th" role="row" data-k="th"><span role="columnheader">Name</span><span role="columnheader">Status</span><span class="n" role="columnheader">CPU</span><span class="n" role="columnheader">RAM</span><span class="n" role="columnheader">Image</span><span class="n" role="columnheader">Down</span><span class="n" role="columnheader">Up</span><span class="ports" role="columnheader">Ports</span><span></span></div>` : ''}${rows}`);
     outEnd();
     paintLive();
     if (fk) (fk[0] === 'fold' ? $(`[data-fold="${fk[1]}"]`) : $(fk[0] ? `[data-act="${fk[0]}"][data-row="${fk[1]}"]:not([disabled])` : `[data-more][data-row="${fk[1]}"]`) ?? $(`[data-more][data-row="${fk[1]}"]`))?.focus({ preventScroll: true });
@@ -278,29 +280,19 @@ function drift() {
     if (v.net === 'service') { const g = st.services.find((x) => x.name === 'gluetun'); v.down = isUp(g) ? g.down : 0; v.up = isUp(g) ? g.up : 0; }
   }
 }
-// The list stays quiet: round figures, nothing where nothing happens, white only for the busy ones.
-// A shown figure goes only at half the limit, so it does not blink around it.
-const BUSY = { cpu: 20, ram: 1000, down: 1000, up: 1000 };
-function calmFig(m, v, was) {
-  if (m === 'ram') return v >= 1000 ? rate(v).replace('MB/s', 'GB') : mb(v);
-  const min = m === 'cpu' ? 1 : 10;
-  if (v < (was ? min / 2 : min)) return '';
-  return m === 'cpu' ? pct(v).replace(/\.\d/, '').replace(/^\d+/, Math.max(1, Math.round(v))) : rate(v >= 995 ? v : Math.max(10, Math.round(v / 10) * 10));
-}
 function paintLive() {
   for (const el of $$('[data-m]')) {
     const m = el.dataset.m;
     let val;
     if (el.dataset.sum) val = findStack(el.dataset.sum).services.filter(isUp).reduce((a, v) => a + v[m], 0);
     else { const [a, b] = el.dataset.id.split('/'); const v = findStack(a)?.services.find((x) => x.name === b); if (!v || !isUp(v)) continue; val = v[m]; }
-    const row = !!el.closest('.row'), html = row ? calmFig(m, val, el._h) : m === 'cpu' ? pct(val) : m === 'ram' ? mb(val) : rate(val);
+    const html = m === 'cpu' ? pct(val) : m === 'ram' ? mb(val) : rate(val);
     if (el._h === html) continue;
-    if (!html) { el.textContent = ''; el._h = el._u = ''; continue; }
     // same unit: only the text changes, no elements are made
     const cut = html.indexOf('<'), unit = html.slice(cut);
     if (el._h && el._u === unit) el.firstChild.data = html.slice(0, cut); else el.innerHTML = html;
     el._h = html; el._u = unit;
-    if (row) el.classList.toggle('busy', val >= BUSY[m]); else el.classList.toggle('low', m === 'cpu' ? val < 1 : m === 'ram' ? false : val < 10);
+    el.classList.toggle('low', m === 'cpu' ? val < 1 : m === 'ram' ? false : val < 10);
   }
 }
 setInterval(() => { if (!document.hidden && !top.hidden) { drift(); paintLive(); } }, 1600);

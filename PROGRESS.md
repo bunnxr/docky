@@ -55,7 +55,7 @@
 - Undo for updates and for compose files (mock-up and plan). The Docker side was tried with a local registry and busybox 1.36 and 1.37, then removed.
 - Hosts page shows cores, RAM and disk size.
 - ASCII lettering for "@bunnxr" tried and removed; plain text again.
-- Calmer figures in the list.
+- Calmer figures in the list, tried and taken back: exact figures and the image size are in the list again.
 - New layout: left-aligned, very large name, stacked menu.
 - PC layout: name and menu in a fixed left column, pages use the full width. MIT licence and user name `bunnxr` filled in.
 - Smoother: pages cross-fade, rows and tabs update in place, logs slide, scroll position kept. Rules in ARCHITECTURE.md section 16.
