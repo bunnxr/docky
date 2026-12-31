@@ -28,6 +28,7 @@
 - Free disk space through `statfs` from inside a container.
 - What Compose does with a `build:` service when buildx is missing.
 - Anything on Docker versions other than 29.10.2.
+- Docker's texts for a full disk, too many downloads and an unreachable registry (section 10).
 
 ## Log
 
@@ -49,3 +50,7 @@
 - No address preview in the corner when hovering over links.
 - Setting "Home list": stacks or single containers.
 - Smoother: pages cross-fade, rows and tabs update in place, logs slide, scroll position kept. Rules in ARCHITECTURE.md section 16.
+
+### 2026-12-31: explaining errors, planned
+- Added to ARCHITECTURE.md: log levels and crash details (7), port warning (8), failures in plain words (10), checks (19). Not in the mock-up.
+- Nine failed starts, an out-of-memory stop and a permission error made on purpose with busybox to get Docker's real texts. Containers and image removed afterwards.

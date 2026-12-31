@@ -47,6 +47,7 @@ internal/state/          the in-memory state, revisions, patches, subscribers
 internal/jobs/           job queue, stack locks, job logs
 internal/files/          file manager inside the docker folder
 internal/convert/        docker run -> compose
+internal/explain/        failed starts and crashes in plain words
 internal/metrics/        stats polling and formulas
 internal/web/            routes, JSON helpers, WebSockets, first page
 web/                     Svelte app (plain JavaScript): src/, public/, vite.config.js
@@ -95,6 +96,7 @@ Container { host, id, name, image, imageId, imageSize: number|null,
             protected: boolean }
 
 Problem   { severity: "error"|"warning", message, path: string|null, line: number|null }
+Reason    { kind: string, title: string, fix: string|null, service: string|null, lines: string[] }   // section 10, Explaining failures
 Settings  { authEnabled: boolean, username: string|null, dockerDir: string, allowedHosts: string[], homeView: "stacks"|"containers", version: string }
 Notice    { id, severity: "warning"|"error", message }
 Updates   { checkedAt: string|null, containers: string[], failed: number }   // container IDs with a newer image; section 13
@@ -308,9 +310,18 @@ Client to server:
 - Docker call: `stdout=1&stderr=1&timestamps=1&follow=1&tail=N`. Without a TTY the stream is split into frames with an 8-byte header; with a TTY it is raw and all lines are `"o"`.
 - Lines are batched for 50 ms or 500 lines. A line over 16 KB is cut, with a mark. A slow browser slows down the reading; lines are not dropped.
 - Colour codes are passed through. The browser turns them into styled text and never into HTML.
-- Level detection, JSON formatting, search and pause happen in the browser. Pause keeps receiving, up to the 10,000 lines it holds.
+- Level detection (below), JSON formatting, search and pause happen in the browser. Pause keeps receiving, up to the 10,000 lines it holds.
 - When a container restarts the client reconnects with `since=<last time>` and drops lines it already has.
 - **Older lines:** Docker applies `tail` before `until` **(checked in the source)**, so `until` + `tail` gives nothing useful. `GET .../logs?before=` asks for a time window with `since` and `until` instead: the 5 minutes before, then 1 hour, 1 day and everything, until it has `limit` lines; it keeps the last `limit`.
+
+**Finding the level of a line.** In the browser, fixed rules, first match wins, worked out once per line when it arrives:
+1. JSON: `level`, `severity`, `lvl`, `log.level`. Text in any case, or numbers as pino and bunyan use them (10 to 60; 50 and 60 are errors).
+2. `level=error` and the like in key=value lines.
+3. A level word or its short form in the first 80 characters, in capitals or in brackets: `ERROR`, `ERR`, `[E]`, `FATAL`, `CRITICAL`, `PANIC`, `WARN`, `WRN`, `[W]`, `INFO`, `INF`, `DEBUG`, `DBG`, `TRACE`. Also lines starting with `panic:`, `fatal:`, `Traceback (most recent call last)`, `Exception in thread` or `Unhandled`.
+4. Access logs: the status after a quoted request (`"GET / HTTP/1.1" 500`) or a `status` field. 500 to 599 is an error, 400 to 499 a warning.
+5. Nothing found: no level, no colour, shown only under All. Docky does not guess.
+- Not a sign of an error: the stream (many apps write everything to stderr), the word inside a sentence or file name (`0 errors found`, `error.log`), `error=null` or an empty value.
+- **Crash details stay together.** Lines after an error that are indented or start with `at `, `Caused by:`, `File "`, `goroutine ` or `...` belong to it, and so does the last line of a Python traceback. The group gets the level of its first line, is filtered and copied as one, and ends at the next line that has a level or a time of its own, or after 500 lines.
 
 ### `GET /api/hosts/{h}/containers/{c}/shell?cols=&rows=&user=`
 - Binary messages are terminal bytes in both directions. Text messages are control: client `{type:"resize", cols, rows}`, server `{type:"exit", code}` or `{type:"error", message}`.
@@ -336,6 +347,8 @@ Standard input still reads `.env` from the folder **(checked)**. Saving `compose
 
 The last two are not faults in the compose file; often the `.env` just has not been made yet. When the only failure is one of these, Docky runs `config --no-interpolate --no-env-resolution -q`. If that passes, the save is allowed with a warning and the UI offers to create the file. Deploying it still fails with Compose's own message. The two messages are matched as text, so a test must cover them when the pinned Compose version changes.
 
+**Ports, before starting.** `validate` and every `start`, `update` and `deploy` compare the published ports of the file with each other and with the running containers on that machine (same protocol, overlapping address). A clash is a warning in `problems` with its line, naming the container that has the port; saving and starting stay possible. A stopped container holds no port. Programs outside Docker cannot be seen from inside a container, so those show up only when the start fails.
+
 ## 9. Files
 
 - **Confinement.** All access goes through one Go `os.Root` opened on the docker folder. It refuses `..` and symlinks that lead outside, also when a link is swapped during the call. Absolute symlinks are always refused, even to a place inside. A request path must also pass `filepath.IsLocal`. A relative link from one stack into another works.
@@ -356,7 +369,7 @@ Job     { id, action: "deploy"|"update"|"start"|"stop"|"restart"|"down",
           createdAt, finishedAt: string|null, items: JobItem[] }
 JobItem { stack, services: string[], state: "queued"|"pulling"|"working"|"done"|"failed"|"canceled",
           stage: "pull"|"up"|"stop"|"restart"|"down"|null, progress: { current, total, text } | null,
-          commands: string[], seconds: number|null, error: string|null, log?: string[] }
+          commands: string[], seconds: number|null, error: string|null, reason: Reason|null, log?: string[] }
 ```
 
 Empty `services` means the whole stack. All commands run in the stack folder.
@@ -382,6 +395,24 @@ Empty `services` means the whole stack. All commands run in the stack folder.
 - **Progress.** Compose runs with `--progress json`, one object per line **(checked)**: `id`, `parent_id`, `status` (`Working`, `Done`, ...), `text`, `details`, `current`, `total`, `percent`. Sum `current` and `total` over the layers for the bar. Lines that are not JSON, and `{"error": true, "message"}`, go to the log. stdout and stderr are both read.
 - **Command shown.** `commands` holds the command as you would type it, with `cd <dir> &&` in front. The only difference from what runs is the added `--progress json`; the binary is called directly as `docker-compose`, which works without the docker CLI **(checked)**.
 - **Report.** When a job ends: each item with result, time, failed stage, last 6 log lines, the full log to copy, and the command to run by hand.
+- **Explaining failures.** When an item fails, or a container exits within 10 s of a start, `reason` gives a title and a fix in plain words. Docker's own message always stays visible below it, and Docky never changes a file by itself. Fixed rules in `internal/explain`, matched as text; no match means `reason: null` and only Docker's message. Texts seen with Docker 29.10.2 and Compose 5.8.1 **(checked)**, so a test covers each one when the pinned version changes:
+
+| Docker says | `kind` | Docky says |
+|---|---|---|
+| `Bind for :::8080 failed: port is already allocated` | `port` | Port 8080 is already used by `<container>`. Use another port or stop that one |
+| `failed to bind host port 0.0.0.0:80/tcp: address already in use` | `port` | Port 80 is used by a program outside Docker |
+| `failed to resolve reference "...": ...: not found` | `image` | This tag does not exist. Check the version |
+| `pull access denied for ..., repository does not exist or may require 'docker login'` | `image` | This image does not exist, or it is private |
+| `network x declared as external, but could not be found` | `network` | The network `x` does not exist yet, with the command that makes it |
+| `The container name "/x" is already in use by container` | `name` | Another container is already called `x` |
+| `exec: "x": executable file not found in $PATH` | `command` | The image has no program called `x`. Check `command` and `entrypoint` |
+| `error gathering device information ... "/dev/x": no such file or directory` | `device` | This machine has no `/dev/x` |
+| `bind source path does not exist: /path` | `path` | The folder `/path` does not exist |
+| exits with 137 and `OOMKilled` true | `memory` | Stopped for using too much memory, with the limit if one is set |
+| exits, and `Permission denied` or `EACCES` is in its last lines | `permission` | The app may not write to `<path>`. Check who owns the folder, and `user:` |
+
+Not checked yet: too many downloads from Docker Hub (`toomanyrequests`), disk full (`no space left on device`), no connection to the registry.
+- **Keeps crashing.** A container that exits with an error by itself, or restarts 3 times in 5 minutes, gets the exit code in words (1 the app reported an error, 126 not allowed to run, 127 program not found, 137 killed, 139 crashed) and its last error group from the log, up to 20 lines.
 - **`build:` services.** Compose 5 has no builder of its own and hands builds to buildx, which is not in the image (75 MB unpacked). If a selected service has `build:` and its image is missing, the item fails with that explanation and the command to run on the host. Not yet tested how Compose words this itself.
 - **Private registries.** Mount the host's `/root/.docker/config.json` read-only to the same path in Docky. Credential helpers do not work.
 
@@ -506,10 +537,10 @@ Usage { count, active, size, reclaimable }
 - The header shows the name "Docky" as text, without a logo. The skull is only the favicon.
 - Look: `#242424`, Space Grotesk and Roboto Mono (self-hosted, latin only, preloaded), white accent, skull favicon from the portfolio. The approved mock-up decides the details.
 - Lazy chunks: editor (CodeMirror, yaml, validator), terminal (xterm). Load them on hover or focus of the tab, so opening feels instant.
-- Logs draw only the visible lines. Level colours come from JSON fields (`level`, `severity`, `lvl`) or words near the start of the line; otherwise no colour. Colour is never the only sign.
+- Logs draw only the visible lines. Levels follow the rules in section 7; a line without one has no colour. Colour is never the only sign.
 - New: "Blank compose" is the first option and the one that opens, "From docker run" is second.
 - The shell, the editor and the `docker run` box sit straight on the page like the logs: no border, no box, no own background. The xterm and CodeMirror themes use `#242424`.
-- **Start shows every step, where you clicked.** The row's status follows along: Looking up, Fetching 40 %, Unpacking, Creating, Starting; services whose turn has not come say Waiting. Under the row a box opens with the step in words ("Fetching web, 82 of 182 MB"), a bar, the command and Docker's own output, and Cancel. When it is up the box closes by itself after about 2 s. When it fails, or the container stops again at once, it stays open with the reason, Try again, Open files or Open logs, and Close. The same box shows on the app's page. Start, "Create and start" and Start on the Files tab all use it; updates of several apps have their own page with the same steps.
+- **Start shows every step, where you clicked.** The row's status follows along: Looking up, Fetching 40 %, Unpacking, Creating, Starting; services whose turn has not come say Waiting. Under the row a box opens with the step in words ("Fetching web, 82 of 182 MB"), a bar, the command and Docker's own output, and Cancel. When it is up the box closes by itself after about 2 s. When it fails, or the container stops again at once, it stays open with the reason and the fix in plain words (section 10) above Docker's message, Try again, Open files or Open logs, and Close. The same box shows on the app's page. Start, "Create and start" and Start on the Files tab all use it; updates of several apps have their own page with the same steps.
 - Where the steps come from: a `start` job sends them over `joblog` and `JobItem.progress` (Compose's JSON progress, section 10). Download sizes are summed over the layers; lines about the same layer or container replace each other instead of piling up. Starting an existing container goes through the Docker API, which gives no steps, so there it is only Starting and the result.
 - Status marks: none for running or stopped. A yellow dot (stack partly running) or a red one (error, unhealthy, invalid file) sits after the name; a small spinner while something runs. Stopped and never-created rows are greyer as a whole. The status column always says it in words.
 - **Home view**, set in Settings and the same in every browser: `stacks` (default) groups containers under their stack; `containers` gives every container its own row, sorted by container name within its machine, without stack rows or "Collapse all". Services that have no container are not shown there. The Inactive group and the update line are the same in both.
@@ -582,9 +613,11 @@ A phase is finished when the tester has run its checks. "Refused" below always m
 - Close the browser during a pull: the job finishes and a new page shows it. Cancel works. Two jobs on one stack run one after the other; stopping another stack works during a pull.
 - CPU and memory within a few percent of `docker stats` under steady load. Network matches a download of known size. Host network shows a dash. No stats requests when the tab is hidden.
 - Docky and its stack refuse stop, restart, delete, `down`, `deploy`.
+- Every row of the failure table in section 10, made on purpose with a small image: right `reason`, original message still there. An unknown message gives `reason: null`. A port clash is announced before the start, and a stopped container causes no warning.
 
 **Phase 3: logs and shell.**
 - TTY and non-TTY, stdout and stderr, colours, JSON, long lines, 1,000 lines a second, HTML in a log line shown as text. Scrolling back loads older lines without gaps or repeats. Reconnect after a container restart.
+- Levels: a sample file with at least 60 real lines from 15 apps, including Java, Python, Node and Go crashes, access logs and traps (`0 errors found`, `error.log`, `error=null`). Every line gets the expected level; Errors shows whole crash details.
 - Shell: bash and sh images, no-shell image gives a message, resize, `vim` and `top` draw correctly, Ctrl-C, pasting.
 
 **Phase 4: editor and files.**
