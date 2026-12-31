@@ -309,7 +309,7 @@ function service(name, svcName, tab = 'logs') {
   if (!v) return go('/');
   document.title = `${st.name} - Docky`;
   if (st.broken) tab = 'files';
-  const head = `<div class="shead"><a class="ib" tabindex="0" role="link" data-to="#/" aria-label="Back to all services">${icon('back')}</a><h1>${esc(st.name)}</h1>${st.host.local ? '' : `<span class="onhost">on ${esc(st.host.name)}</span>`}<span class="sstat"></span><span class="sacts"></span></div>`;
+  const head = `<div class="shead"><a class="ib" tabindex="0" role="link" data-to="#/" aria-label="Back to all services">${icon('back')}</a><h1>${esc(st.name)}</h1>${st.host.local ? '' : `<span class="onhost">on ${esc(st.host.name)}</span>`}<span class="sstat"></span><code class="simg"></code><span class="sacts"></span></div>`;
   const links = () => st.services.map((x) => `<a tabindex="0" role="link" data-to="#/s/${name}/${x.name}/${tab}" class="${isUp(x) || x.busy || x.state === 'error' ? '' : 'off'}" ${x === v ? 'aria-current="page"' : ''}><span>${esc(x.name)}</span>${flag(dotState(x, st))}</a>`).join('');
   const nav = () => `${st.services.length > 1 ? `<div class="seg svcs" role="group" aria-label="Service">${links()}</div>` : ''}
     <div class="stabs"><nav class="tabs" aria-label="Service pages">${[['logs', 'Logs'], ['shell', 'Shell'], ['files', 'Files']].map(([k, t]) => `<a tabindex="0" role="link" data-to="#/s/${name}/${v.name}/${k}" ${k === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav><dl class="mets"></dl></div>`;
@@ -327,6 +327,7 @@ function service(name, svcName, tab = 'logs') {
   refresh = () => {
     const f = document.activeElement?.dataset?.act;
     patch($('.sstat'), `${flag(dotState(v, st))}<span class="${v.state === 'error' || st.broken ? 'err' : ''}">${esc(status(v, st))}</span>`);
+    $('.simg').textContent = $('.simg').title = v.image;
     if ($('.svcs')) patch($('.svcs'), links());
     patch($('.srun'), st.run ? runBox(st) : ''); outEnd();
     const b = (verb, ic, t, dis, cls = '') => `<button class="btn sm ${cls}" data-act="${verb}" ${dis || v.busy ? 'disabled' : ''} >${icon(ic)}<span>${t}</span></button>`;

@@ -547,6 +547,7 @@ Usage { count, active, size, reclaimable }
 - **Inactive** stacks (status `inactive`: a folder with a compose file and no container) are not in the main list. They are in an "Inactive" group with a count at the end of the list, in a darker grey, with the machine's name where the status would be. The group is always closed when the page opens; it is not remembered. Starting one moves it to its place in the list at once and the page scrolls there; deleting its containers moves it back. **Stopped** ones have a container and stay in the list, grey, with "Stopped 3 w". A folder with an invalid file stays in the list, since it needs attention.
 - Links have no `href`, so the browser does not show the address in a corner on hover. One handler gives them click, Enter, middle click and Ctrl+click (new tab). The browser's right-click "Open in new tab" is lost.
 - Settings ends with "Made by @bunnxr", which opens https://bunnxr.com in a new tab (`noopener`).
+- An app's page shows the full image name with its tag beside the status, for the service that is open.
 - Smooth changes, all in the browser and only on opacity or transform:
   - The top bar never redraws. Pages cross-fade in 140 ms (View Transitions), and clicks work during it. Browsers without it switch at once.
   - Another tab or service of the open stack keeps the page and swaps only the pane.

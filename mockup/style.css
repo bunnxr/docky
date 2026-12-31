@@ -202,7 +202,8 @@ dialog .hint { font-size: 14px; color: var(--muted); } .hint.warn { display: fle
 .shead { display: flex; align-items: center; gap: 12px; min-height: 42px; }
 .shead > .ib { margin-left: -7px; }
 .sstat { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 14px; white-space: nowrap; margin-left: 4px; }
-.sacts { margin-left: auto; display: flex; gap: 8px; }
+.simg { min-width: 0; margin-left: 6px; color: var(--muted); font: 13px/1.4 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sacts { margin-left: auto; display: flex; gap: 8px; flex: none; }
 .svcs { margin: 8px 0 0 -12px; overflow-x: auto; scrollbar-width: none; flex: none; }
 .svcs .dot { width: 7px; height: 7px; }
 .svcs > [aria-current] { background: none; } .svcs > .off { color: var(--off); } .svcs > .off[aria-current] { color: #fff; }
@@ -344,7 +345,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 14px; padding
   .row .ports { padding: 0; font-size: 12.5px; margin-left: auto; gap: 8px; } .row .ports:empty { display: none; } .row[data-s=stopped] .ports, .row[data-s=none] .ports, .row[data-s=error] .ports { margin-left: 0; } .sub:is([data-s=stopped], [data-s=none], [data-s=error]) .ports { margin-left: 20px; }
   .row .n.dn::before { content: '\2193'; color: var(--muted); margin-right: 3px; } .row .n.upn::before { content: '\2191'; color: var(--muted); margin-right: 3px; } .row .n small { margin-left: 1px; font-size: 10.5px; }
   .why { padding-left: 0; width: 100%; } .quick { display: none; } .acts { position: absolute; right: 2px; top: 3px; }
-  .shead { flex-wrap: wrap; gap: 4px 10px; } .shead h1 { font-size: 23px; } .sstat { margin-left: auto; } .sacts { width: 100%; margin: 4px 0 0; } .sacts .btn { flex: 1; min-height: 38px; }
+  .shead { flex-wrap: wrap; gap: 4px 10px; } .shead h1 { font-size: 23px; } .sstat { margin-left: auto; } .simg { width: 100%; margin: 0; font-size: 12.5px; white-space: normal; overflow-wrap: anywhere; } .sacts { width: 100%; margin: 4px 0 0; } .sacts .btn { flex: 1; min-height: 38px; }
   .stabs { flex-wrap: wrap; gap: 2px; margin: 6px 0 8px; } .mets { width: 100%; flex-wrap: wrap; gap: 4px 14px; } .mets div { gap: 5px; } .mets dd { font-size: 12.5px; min-width: 0 !important; } .mets dt { font-size: 12.5px; }
   .log { grid-template-columns: 4px minmax(0, 1fr); font-size: 12.5px; column-gap: 10px; } .log .lv { grid-row: 1 / span 3; } .log time { font-size: 11.5px; line-height: 1.4; grid-column: 2; } .log .m, .log pre { grid-column: 2; } .count { margin-left: 0; order: 3; } .logs + .jump { white-space: nowrap; } [data-pause] { margin-left: auto; }
   .run { width: 100%; } .term { font-size: 12.5px; }
