@@ -57,6 +57,8 @@
 - Phone: one-line top bar, larger tap areas, compact container page, shell key bar, layout that fits above the keyboard. Checked in Chrome at 390, 320 and 844x390 px; not yet on a real phone.
 - Planned `http://docky.local`, no port number, and Docky gives port 80 up to any container that publishes it (ARCHITECTURE.md section 2, README). The mock-up's test server answers to it too.
 - Hosts page says agents are coming soon.
+- Undo for updates and for compose files (mock-up and plan). The Docker side was tried with a local registry and busybox 1.36 and 1.37, then removed.
+- Hosts page shows cores, RAM and disk size.
 - Smoother: pages cross-fade, rows and tabs update in place, logs slide, scroll position kept. Rules in ARCHITECTURE.md section 16.
 
 ### 2026-12-31: explaining errors, planned

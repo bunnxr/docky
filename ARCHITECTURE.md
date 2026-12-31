@@ -264,6 +264,8 @@ These use the Docker API directly, because it is faster than starting Compose. `
 | `GET /api/stacks/{s}/files?path=` | none | `{path, entries: [{name, type: "file"\|"dir"\|"link"\|"other", size, modified, mode, editable}], truncated}` |
 | `GET /api/stacks/{s}/file?path=` | none | `{path, content, hash, eol: "lf"\|"crlf", size, mode, uid, gid, modified}` |
 | `PUT /api/stacks/{s}/file` | `{path, content, hash, eol}` | `{hash, modified, problems: Problem[]}` |
+| `GET /api/stacks/{s}/history?path=` | none | `[{id, at, added, removed}]`, newest first |
+| `GET /api/stacks/{s}/history/{id}?path=` | none | `{content}`; put back with the normal `PUT` |
 | `POST /api/stacks/{s}/files` | `{path, type: "file"\|"dir", content?}` | 201 entry; 409 `exists` |
 | `POST /api/stacks/{s}/files/rename` | `{from, to}` | entry; never overwrites |
 | `DELETE /api/stacks/{s}/files` | `{path, recursive: boolean}` | 204; a folder with content needs `recursive` |
@@ -360,6 +362,8 @@ Standard input still reads `.env` from the folder **(checked)**. Saving `compose
 
 The last two are not faults in the compose file; often the `.env` just has not been made yet. When the only failure is one of these, Docky runs `config --no-interpolate --no-env-resolution -q`. If that passes, the save is allowed with a warning and the UI offers to create the file. Deploying it still fails with Compose's own message. The two messages are matched as text, so a test must cover them when the pinned Compose version changes.
 
+**History of compose files.** Every save first keeps the version that was on disk, also if it was changed outside Docky: `/data/history/<stack>/<file>/<time>`, mode 0600, the last 10 per file, none when nothing changed. Only compose files. "History" above the editor lists them with the number of lines that differ; picking one shows the differences and "Put back". That is a normal save with the usual validation and 409 check, so it can be undone too, and it does not restart anything. The history goes when the stack folder is deleted in Docky.
+
 **Ports, before starting.** `validate` and every `start`, `update` and `deploy` compare the published ports of the file with each other and with the running containers on that machine (same protocol, overlapping address). A clash is a warning in `problems` with its line, naming the container that has the port; saving and starting stay possible. A stopped container holds no port. Programs outside Docker cannot be seen from inside a container, so those show up only when the start fails.
 
 ## 9. Files
@@ -396,6 +400,12 @@ Empty `services` means the whole stack. All commands run in the stack folder.
 | `restart` | `docker compose restart` | `docker compose restart web` |
 | `down` | `docker compose down` | not allowed |
 
+- **Undo an update.** Before an `update` job pulls, Docky notes the image ID each service's container uses. A pull moves the tag to the new image and leaves the old one untagged. While that image is on the disk, "Undo update" is in the stack's menu and on its page. It runs `docker tag <old id> <image>` for every service changed by that update, then `docker compose up -d --pull never <services>` (stopped ones with `--no-start`). **(checked)** with Docker 29.10.2, containerd image store, also with `pull_policy: always`.
+  - Kept in `/data/docky.json` per stack: service, image name, old ID, time. One step back only; the next update replaces it.
+  - All old images of that update must still be there, or the undo is not offered: half an undo could mix versions. If one goes missing at the last moment, nothing is changed.
+  - Not offered when the compose file now names another image. This machine only, and not for Docky itself.
+  - The data is not put back; the question before says so.
+  - Afterwards the update is offered again, marked "undone" and not ticked, until a newer image appears.
 - `start` is the quick one: it creates what is missing and pulls only images that are not there. `deploy` is dockbox's flow.
 - `update` lets Compose replace only what has a new image. All running services are named, not just the updated ones, so a service that shares another one's network (`network_mode: service:x`) is replaced with it. Stopped services stay stopped: they get `docker compose up --no-start <names>` instead, so they use the new image at the next start.
 - For chosen services Compose also starts the services they depend on; a dependency whose configuration changed is recreated. Everything else is left alone. `--no-deps` is not used, since an app would then start without its database.
@@ -501,7 +511,7 @@ Usage { count, active, size, reclaimable }
 - **Unused** means no container uses the image, stopped ones included. `stacks` names inactive stacks whose compose file mentions it, so it is not deleted by surprise.
 - `unique` is `Size - SharedSize` (`null` when `SharedSize` is -1). Images share layers, so single sizes do not add up; the total is Docker's `Reclaimable`.
 - **Free space, local host only.** `statfs` on `/` inside the container gives the disk that holds Docker's data (overlay passes the call to its upper folder), and `statfs` on the docker folder gives that one. Shown once if they are the same disk. For other hosts `free` is `null`, because the Docker API does not report it. Not yet tested inside a container.
-- **Clean-up** shows a list first. Ticked at the start: untagged images and build cache. Listed but not ticked: unused tagged images, stopped containers. Volumes are shown with their size and never deleted, since they hold data.
+- **Clean-up** shows a list first. Ticked at the start: untagged images and build cache, but not images kept for an undo (section 10); those say "undo for sonarr", and deleting one warns that the undo goes with it. Listed but not ticked: unused tagged images, stopped containers. Volumes are shown with their size and never deleted, since they hold data.
 - Docky deletes exactly the items sent, by reference and without force, not with `prune`; something that came into use meanwhile fails safely and is reported. Build cache uses `POST /build/prune?all=true`. `freed` is the difference between `df` before and after.
 
 ### Update check
@@ -514,6 +524,8 @@ Usage { count, active, size, reclaimable }
 - Not yet tested against real registries.
 
 ## 14. Hosts
+
+Each host shows its totals: cores and RAM from `GET /info` (`NCPU`, `MemTotal`), read on connect. Disk size only for this machine (section 13), because Docker does not report it. No live use here.
 
 The Hosts page ends with a line "Agents, coming soon": a small helper on another host that would give Docky its compose files and inactive stacks. Text only. Agents are not designed and not part of the first version.
 
@@ -634,6 +646,8 @@ A phase is finished when the tester has run its checks. "Refused" below always m
 - Docky and its stack refuse stop, restart, delete, `down`, `deploy`.
 - Every row of the failure table in section 10, made on purpose with a small image: right `reason`, original message still there. An unknown message gives `reason: null`. A port clash is announced before the start, and a stopped container causes no warning.
 
+- Undo an update from a local test registry with two versions of one tag: the old image runs again. Not offered after the old image is deleted; clean-up does not tick it.
+
 **Phase 3: logs and shell.**
 - TTY and non-TTY, stdout and stderr, colours, JSON, long lines, 1,000 lines a second, HTML in a log line shown as text. Scrolling back loads older lines without gaps or repeats. Reconnect after a container restart.
 - Levels: a sample file with at least 60 real lines from 15 apps, including Java, Python, Node and Go crashes, access logs and traps (`0 errors found`, `error.log`, `error=null`). Every line gets the expected level; Errors shows whole crash details.
@@ -644,6 +658,7 @@ A phase is finished when the tester has run its checks. "Refused" below always m
 - Escape attempts refused: `../`, absolute path, symlink to `/etc`, link swapped during a write.
 - Owner, mode, CRLF and links survive a save. A change on disk gives the 409 dialog. Over 1 MB and binary are refused.
 - New stack, delete folder (refused while containers exist).
+- History: 12 saves keep 10 versions; a change made outside Docky is kept by the next save; putting back works and can itself be undone.
 
 **Phase 5: converter.**
 - At least 40 commands from real project READMEs (multi-line, quotes, `$` signs, Windows style): every result passes `docker compose config`, and every dropped flag has a warning. For 10 of them compare `docker inspect` of the original and the converted container.

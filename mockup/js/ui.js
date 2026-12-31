@@ -7,6 +7,7 @@ const paths = {
   play: '<path d="M7 4.5v15l12-7.5z"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
   restart: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3v4.5h-4.5"/>',
+  undo: '<path d="M8.5 4.5 4 9l4.5 4.5"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11h-3"/>',
   trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7"/>',
   more: '<path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',

@@ -109,6 +109,8 @@ Other hosts have containers, logs, shell, metrics, images and disk use. Compose 
 
 ## Good to know
 
+- **Undo an update:** possible until you delete the old image. Clean up leaves it alone unless you tick it. Your data is not put back, so an app that changed its database may not start with the old version.
+- **Undo a compose file:** Docky keeps the last 10 versions of each one, under History in the editor.
 - `docky.local` works on your home network only. Over a VPN such as Tailscale, or if a device does not find it, use the server's address.
 - `http://docky.local` needs port 80 on the server. Containers that use port 80 only inside, such as `8080:80`, are no problem. If a container publishes port 80 itself (`80:80`, usually a reverse proxy), Docky leaves the port to it. Then let that proxy send `docky.local` to port 5005, or open `http://docky.local:5005`. With a proxy that does not run in Docker, put `DOCKY_ADDR=:5005` in the `.env` file.
 - Docky uses the server's own network (`network_mode: host`), because `docky.local` does not work without it.

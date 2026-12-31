@@ -108,6 +108,7 @@ function rowMenu(btn, st, v) {
     items.push({ icon: 'stop', label: 'Stop', disabled: !some(canStop), run: () => act('stop', st, v) });
     items.push({ icon: 'restart', label: 'Restart', disabled: !some(canStop), run: () => act('restart', st, v) });
   }
+  if (undoable(st).length) items.push({ icon: 'undo', label: 'Undo update', run: () => undoUpdate(st) });
   if (!st.broken) items.push({ icon: 'file', label: 'Logs', run: () => go(`/s/${sid(st)}/${(one ?? st.services[0]).name}/logs`) });
   if (st.host.local && !st.broken) items.push({ icon: 'pen', label: 'Files', run: () => go(`/s/${st.name}/${(one ?? st.services[0]).name}/files`) });
   if (some((x) => x.state !== 'none')) items.push({ icon: 'trash', label: 'Delete container' + (one ? '' : 's'), danger: true, run: () => act('delete', st, v) });
@@ -133,13 +134,13 @@ const updBtn = () => { const n = stacks().filter((st) => st.host.online && updat
 // Everything is ticked, so one click updates all of it. Other machines have no compose file here, and Docky cannot replace itself.
 function updMenu(btn) {
   const apps = stacks().filter((st) => st.host.online && updatesOf(st).length);
-  const can = (st) => st.host.local && !st.self && !st.broken;
+  const can = (st) => st.host.local && !st.self && !st.broken, undone = (st) => updatesOf(st).every((v) => v.undone);
   pop(btn, (el) => {
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', 'Updates');
     el.innerHTML = apps.map((st, i) => {
-      const note = st.self ? 'update it on the server' : st.broken ? 'compose file invalid' : !can(st) ? `update it on ${st.host.name}` : st.services.length > 1 ? updatesOf(st).map((v) => v.name).join(', ') : '';
-      return `<label class="uprow"><input type="checkbox" value="${i}" ${can(st) ? 'checked' : 'disabled'}><span>${esc(st.name)}</span><em>${esc(note)}</em></label>`;
+      const note = st.self ? 'update it on the server' : st.broken ? 'compose file invalid' : !can(st) ? `update it on ${st.host.name}` : undone(st) ? 'undone' : st.services.length > 1 ? updatesOf(st).map((v) => v.name).join(', ') : '';
+      return `<label class="uprow"><input type="checkbox" value="${i}" ${!can(st) ? 'disabled' : undone(st) ? '' : 'checked'}><span>${esc(st.name)}</span><em>${esc(note)}</em></label>`;
     }).join('') + `<div class="upfoot"><span class="when">Checked today at 03:00</span>${apps.some(can) ? '<button class="btn primary sm" data-go></button>' : ''}</div>`;
     const go1 = $('[data-go]', el), boxes = $$('input', el).filter((x) => !x.disabled);
     if (!go1) return;
@@ -309,7 +310,7 @@ function service(name, svcName, tab = 'logs') {
   if (!v) return go('/');
   document.title = `${st.name} - Docky`;
   if (st.broken) tab = 'files';
-  const head = `<div class="shead"><a class="ib" tabindex="0" role="link" data-to="#/" aria-label="Back to all services">${icon('back')}</a><h1>${esc(st.name)}</h1>${st.host.local ? '' : `<span class="onhost">on ${esc(st.host.name)}</span>`}<span class="sstat"></span><code class="simg"></code><span class="sacts"></span></div>`;
+  const head = `<div class="shead"><a class="ib" tabindex="0" role="link" data-to="#/" aria-label="Back to all services">${icon('back')}</a><h1>${esc(st.name)}</h1>${st.host.local ? '' : `<span class="onhost">on ${esc(st.host.name)}</span>`}<span class="sstat"></span><code class="simg"></code><button class="link" data-undo hidden>Undo update</button><span class="sacts"></span></div>`;
   const links = () => st.services.map((x) => `<a tabindex="0" role="link" data-to="#/s/${name}/${x.name}/${tab}" class="${isUp(x) || x.busy || x.state === 'error' ? '' : 'off'}" ${x === v ? 'aria-current="page"' : ''}><span>${esc(x.name)}</span>${flag(dotState(x, st))}</a>`).join('');
   const nav = () => `${st.services.length > 1 ? `<div class="seg svcs" role="group" aria-label="Service">${links()}</div>` : ''}
     <div class="stabs"><nav class="tabs" aria-label="Service pages">${[['logs', 'Logs'], ['shell', 'Shell'], ['files', 'Files']].map(([k, t]) => `<a tabindex="0" role="link" data-to="#/s/${name}/${v.name}/${k}" ${k === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav><dl class="mets"></dl></div>`;
@@ -328,6 +329,7 @@ function service(name, svcName, tab = 'logs') {
     const f = document.activeElement?.dataset?.act;
     patch($('.sstat'), `${flag(dotState(v, st))}<span class="${v.state === 'error' || st.broken ? 'err' : ''}">${esc(status(v, st))}</span>`);
     $('.simg').textContent = $('.simg').title = v.image;
+    $('[data-undo]').hidden = !undoable(st).length || !v.prev || !!v.busy;
     if ($('.svcs')) patch($('.svcs'), links());
     patch($('.srun'), st.run ? runBox(st) : ''); outEnd();
     const b = (verb, ic, t, dis, cls = '') => `<button class="btn sm ${cls}" data-act="${verb}" ${dis || v.busy ? 'disabled' : ''} >${icon(ic)}<span>${t}</span></button>`;
@@ -339,6 +341,7 @@ function service(name, svcName, tab = 'logs') {
     if (was !== v.state && !v.busy) { was = v.state; if (tab !== 'files') mount(); }
   };
   refresh();
+  $('[data-undo]').onclick = () => undoUpdate(st);
   $('.sacts').onclick = (e) => { const sb = e.target.closest('[data-self]'); if (sb) return selfMenu(sb, st); const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act, st, v); };
   mount();
   page = { name, st, show(n, t = 'logs') {
@@ -350,6 +353,15 @@ function service(name, svcName, tab = 'logs') {
 }
 
 // ---------------------------------------------------------------- files
+// Lines that go (-), come (+) or stay, and the same with only 2 lines around each change
+function diff(a, b) {
+  a = a.replace(/\n$/, '').split('\n'); b = b.replace(/\n$/, '').split('\n');
+  const t = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1)), out = [];
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) t[i][j] = a[i] === b[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+  for (let i = 0, j = 0; i < a.length || j < b.length;) out.push(i < a.length && j < b.length && a[i] === b[j] ? [' ', a[i++], j++] : i < a.length && (j === b.length || t[i + 1][j] >= t[i][j + 1]) ? ['-', a[i++]] : ['+', b[j++]]);
+  return out;
+}
+const near = (d) => { const keep = d.map((_, i) => d.slice(Math.max(0, i - 2), i + 3).some((x) => x[0] !== ' ')); return d.flatMap((x, i) => (keep[i] ? [x] : keep[i - 1] && keep.slice(i).includes(true) ? [null] : [])); };
 function mountFiles(pane, st) {
   if (!st.host.local) {
     pane.innerHTML = `<p class="empty"><b>Files are on ${esc(st.host.name)}.</b> Docky edits compose files on this machine only. Logs, shell, metrics and images of this container work as usual.</p>`;
@@ -357,9 +369,13 @@ function mountFiles(pane, st) {
   }
   const files = filesOf(st);
   const drafts = (st.drafts ??= {});
+  // Every save of a compose file keeps the version from before, the last 10
+  const hist = (st.hist ??= st.name === 'immich' ? { 'compose.yml': [{ at: '28 Dec, 19:12', text: files['compose.yml'].replace('    shm_size: 128mb\n', '').replace('"2283:2283"', '"2284:2283"') }] } : {});
+  const keepVersion = (p) => { if (kindOf(p) !== 'compose') return; const t = new Date(); hist[p] = [{ at: `Today, ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`, text: files[p] }, ...(hist[p] ?? [])].slice(0, 10); };
+  const saved = (p) => toast(`saved ${DIR}/${st.name}/${p}`, st.self || !st.services.some(canStop) ? {} : kindOf(p) === 'compose' ? { action: ['Start to apply', () => startHere(st)] } : { action: ['Restart to apply', () => act('restart', st)] });
   let cur = 'compose.yml', ed = null;
   pane.innerHTML = `<div class="tree"><div class="treehead"><code>${DIR}/${esc(st.name)}</code><button class="ib" data-new aria-label="New file" title="New file">${icon('plus')}</button></div><ul></ul></div>
-    <div class="edit"><div class="edhead"><code data-path></code><button class="link" data-ren>Rename</button><button class="link" data-del>Delete</button></div><div class="edhost"></div><div class="edfoot"><button class="problem" data-prob></button><button class="btn sm" data-dep>Start</button><button class="btn primary sm" data-save>Save</button></div></div>`;
+    <div class="edit"><div class="edhead"><code data-path></code><button class="link" data-hist aria-haspopup="menu" aria-expanded="false">History</button><button class="link" data-ren>Rename</button><button class="link" data-del>Delete</button></div><div class="edhost"></div><div class="edfoot"><button class="problem" data-prob></button><button class="btn sm" data-dep>Start</button><button class="btn primary sm" data-save>Save</button></div></div>`;
   const tree = $('.tree ul', pane), save = $('[data-save]', pane), prob = $('[data-prob]', pane), dep = $('[data-dep]', pane);
   const drawTree = () => {
     const dirs = new Map(); const root = [];
@@ -381,6 +397,7 @@ function mountFiles(pane, st) {
     cur = p;
     $('[data-path]', pane).textContent = p;
     const isC = p === 'compose.yml';
+    $('[data-hist]', pane).hidden = !hist[p]?.length;
     for (const b of [$('[data-ren]', pane), $('[data-del]', pane)]) { b.hidden = isC; }
     ed = null;
     ed = createEditor($('.edhost', pane), {
@@ -392,10 +409,24 @@ function mountFiles(pane, st) {
   };
   save.onclick = () => {
     if (save.disabled) return;
+    keepVersion(cur);
     files[cur] = drafts[cur]; delete drafts[cur];
     if (kindOf(cur) === 'compose' && st.broken) { delete st.broken; refresh?.(); }
     drawTree(); state();
-    toast(`saved ${DIR}/${st.name}/${cur}`, st.self || !st.services.some(canStop) ? {} : kindOf(cur) === 'compose' ? { action: ['Start to apply', () => startHere(st)] } : { action: ['Restart to apply', () => act('restart', st)] });
+    $('[data-hist]', pane).hidden = !hist[cur]?.length;
+    saved(cur);
+  };
+  $('[data-hist]', pane).onclick = (e) => {
+    const p = cur;
+    menu(e.currentTarget, hist[p].map((h) => {
+      const d = diff(files[p], h.text), n = (c) => d.filter((x) => x[0] === c).length;
+      return { label: h.at, hint: d.some((x) => x[0] !== ' ') ? `+${n('+')} \u2212${n('-')}` : 'same', run: async () => {
+        const ok = await ask({ title: 'Put back this version?', wide: true, ok: 'Put back', body: `<p>${esc(p)} as it was before the save of ${esc(h.at)}.${p in drafts ? ' Your changes that are not saved are lost.' : ' The version you have now goes into the history.'}</p><pre class="diff">${near(d).map((x) => (x ? `<span ${x[0] === '+' ? 'class="add"' : x[0] === '-' ? 'class="del"' : ''}>${x[0]} ${esc(x[1])}</span>` : '<span class="dots">\u2026</span>')).join('') || 'No difference'}</pre>` });
+        if (!ok) return;
+        keepVersion(p); files[p] = h.text; delete drafts[p];
+        openFile(p); saved(p);
+      } };
+    }));
   };
   dep.onclick = () => startHere(st);
   prob.onclick = () => ed.problems[0] && ed.goto(ed.problems[0].line);
@@ -482,16 +513,16 @@ const outHtml = (it) => it.log.map((l) => (l.startsWith('$') ? `<b>${esc(l)}</b>
 async function work(it, kind, cmds, show) {
   const { st } = it, vs = st.services.filter((v) => !it.svcs || it.svcs.includes(v.name));
   const todo = kind === 'start' ? vs.filter((v) => !isUp(v)) : vs, need = kind === 'start' ? vs.filter((v) => v.state === 'none') : vs;
-  const off = kind === 'update' ? vs.filter((v) => !isUp(v)).map((v) => [v, v.state]) : [];
-  const fresh = st.services.every((v) => v.state === 'none'), part = need.length ? 0.75 : 0, keys = {};
+  const off = kind === 'update' || kind === 'undo' ? vs.filter((v) => !isUp(v)).map((v) => [v, v.state]) : [];
+  const fresh = st.services.every((v) => v.state === 'none'), part = need.length && kind !== 'undo' ? 0.75 : 0, keys = {};
   const log = (t, k) => { if (k in keys) it.log[keys[k]] = t; else { if (k) keys[k] = it.log.length; it.log.push(t); } };
   const tick = async (ms) => { show(); await wait(ms); if (it.cancel) throw new Error('canceled'); };
   const say = (step, v, short) => { it.step = step; if (v) v.busy = short; };
-  it.log = []; it.p = 0; it.state = need.length ? 'pull' : 'up';
+  it.log = []; it.p = 0; it.state = part ? 'pull' : 'up';
   todo.forEach((v) => (v.busy = 'Waiting'));
   try {
     log(`$ ${cmds[0]}`);
-    for (const [k, v] of need.entries()) {
+    if (kind !== 'undo') for (const [k, v] of need.entries()) {
       const size = v.size || 380, key = `pull ${v.name}`;
       say(`Looking for the ${v.name} image`, v, 'Looking up'); log(` ${v.name} Pulling  ${v.image}`, key); await tick(320);
       if (st.failDeploy && !k) {
@@ -524,9 +555,11 @@ async function work(it, kind, cmds, show) {
       it.p = part + ((k + 1) / todo.length) * (1 - part); await tick(120);
       if (v.state === 'error') { log(` Container ${n}  Error: exited (1)`, `up ${n}`); it.step = `${v.name} started and stopped again`; it.crash = v.name; return false; }
     }
-    if (need.length) vs.forEach((v) => delete v.update);
+    if (kind === 'update') vs.forEach((v) => { if (v.update) keepOld(st, v); });
+    if (need.length) vs.forEach((v) => { delete v.update; delete v.undone; });
+    if (kind === 'undo') vs.forEach((v) => { imgs = imgs.filter((x) => x !== v.prev.img); delete v.prev; v.update = v.undone = true; });
     for (const [v, was] of off) v.state = was;
-    it.p = 1; it.step = 'Started';
+    it.p = 1; it.step = kind === 'undo' ? 'Update undone' : 'Started';
     return true;
   } catch (e) {
     if (e.message !== 'canceled') throw e;
@@ -534,6 +567,31 @@ async function work(it, kind, cmds, show) {
   } finally { vs.forEach((v) => delete v.busy); }
 }
 // Start from a row or an app's page: you stay there and the output opens under it
+// An update leaves the image from before on the disk, without a tag. While it is there, the update can be undone.
+const hex = () => Array.from({ length: 12 }, () => '0123456789abcdef'[Math.random() * 16 | 0]).join('');
+function keepOld(st, v, when = 'just now') {
+  if (v.prev) delete v.prev.img.undo;
+  const img = { name: v.image.slice(0, v.image.lastIndexOf(':')), tag: hex(), id: true, size: Math.round((v.size || 380) * 0.98), undo: st.name };
+  v.prev = { img, when };
+  imgs = [img, ...imgs];
+}
+const undoable = (st) => { const p = st.services.filter((v) => v.prev); return st.host.local && !st.self && !st.broken && p.length && p.every((v) => imgs.includes(v.prev.img)) ? p : []; };
+async function undoUpdate(st) {
+  const vs = undoable(st);
+  if (!vs.length || st.services.some((v) => v.busy)) return;
+  const all = vs.length === st.services.length, cmds = [vs.map((v) => `docker tag ${v.prev.img.tag} ${v.image}`).join('\n'), `${inDir(st)} up -d --pull never${all ? '' : ` ${vs.map((v) => v.name).join(' ')}`}`];
+  const ok = await ask({
+    title: `Undo the update of ${esc(st.name)}?`, ok: 'Undo update', cmd: cmds.join('\n'),
+    body: `<p>${vs.length > 1 ? `${esc(vs.map((v) => v.name).join(' and '))} go` : 'It goes'} back to the image from before the update (${esc(vs[0].prev.when)}).</p><p>Its data stays as it is now. If the new version changed its database, the old one may not start.</p>`,
+  });
+  if (!ok) return;
+  const it = { st, svcs: all ? null : vs.map((v) => v.name), log: [], p: 0 };
+  st.run = it;
+  const good = await work(it, 'undo', cmds, () => refresh?.());
+  it.state = good ? 'done' : 'failed';
+  refresh?.();
+  if (good) { await wait(2200); if (st.run === it) { delete st.run; refresh?.(); } }
+}
 async function startHere(st, v) {
   if (st.self || st.run?.state === 'pull' || st.run?.state === 'up') return;
   const it = { st, only: v?.name, svcs: v && st.services.length > 1 ? [v.name] : null, log: [], p: 0 };
@@ -692,7 +750,8 @@ async function diskPage() {
   const local = h.local, un = local ? imgs : [], cache = local ? disk.cache.size : 0;
   const sum = (a) => a.reduce((x, y) => x + y.size, 0);
   const usedSize = sum([...used.values()]), unSize = sum(un), free = unSize + cache;
-  const imageRow = (name, tag, size, by) => `<div class="irow ${by ? '' : 'un'}" role="row"><span role="cell"><b>${esc(name)}</b><em>${esc(tag)}</em></span><span role="cell">${by ? esc(by) : 'Not used'}</span><span class="n" role="cell">${mb(size)}</span>${by ? '<span></span>' : `<button class="ib" data-rmi="${esc(name)}:${esc(tag)}" aria-label="Delete ${esc(name)} ${esc(tag)}" title="Delete image">${icon('trash')}</button>`}</div>`;
+  const ref = (i) => (i.id ? i.tag : `${i.name}:${i.tag}`);
+  const imageRow = (name, tag, size, by, undo) => `<div class="irow ${by ? '' : 'un'}" role="row"><span role="cell"><b>${esc(name)}</b><em>${esc(tag)}</em></span><span role="cell">${by ? esc(by) : undo ? `Undo for ${esc(undo)}` : 'Not used'}</span><span class="n" role="cell">${mb(size)}</span>${by ? '<span></span>' : `<button class="ib" data-rmi="${esc(name)}:${esc(tag)}" aria-label="Delete ${esc(name)} ${esc(tag)}" title="Delete image">${icon('trash')}</button>`}</div>`;
   const usedGb = disk.total - disk.free;
   main.innerHTML = `<div class="page mid"><div class="dkhead"><div><div class="dtitle"><h1>Disk</h1>${hostBtn(h.id)}</div><p>${local ? `${usedGb} GB used of ${disk.total} GB, ${disk.free} GB free. ${plain(mb(free))} can be reclaimed.` : `Docker on ${esc(h.name)}. Free disk space shows for this machine only.`}</p></div>
     <button class="btn primary" data-clean ${free ? '' : 'disabled'}>${free ? 'Clean up' : 'Nothing to clean up'}</button></div>
@@ -704,7 +763,7 @@ async function diskPage() {
   sw();
   const list = () => {
     const split = (i) => { const k = i.lastIndexOf(':'); return [i.slice(0, k), i.slice(k + 1)]; };
-    const rows = un.map((i) => imageRow(i.name, i.tag, i.size)).join('') + (diskPage.f ? '' : [...used].sort((a, b) => b[1].size - a[1].size).map(([n, u]) => imageRow(...split(n), u.size, u.by.join(', '))).join(''));
+    const rows = un.map((i) => imageRow(i.name, i.tag, i.size, '', i.undo)).join('') + (diskPage.f ? '' : [...used].sort((a, b) => b[1].size - a[1].size).map(([n, u]) => imageRow(...split(n), u.size, u.by.join(', '))).join(''));
     $('.images').innerHTML = rows || '<p class="empty">No unused images.</p>';
   };
   list();
@@ -712,17 +771,17 @@ async function diskPage() {
   $('.images').onclick = async (e) => {
     const b = e.target.closest('[data-rmi]'); if (!b) return;
     const i = imgs.find((x) => `${x.name}:${x.tag}` === b.dataset.rmi);
-    if (await ask({ title: 'Delete this image?', body: `<p>${esc(i.name)} ${esc(i.tag)}, ${plain(mb(i.size))}. Nothing uses it. Docker can pull it again later.</p>`, cmd: `docker image rm ${i.name}:${i.tag}`, ok: 'Delete', danger: true })) { imgs = imgs.filter((x) => x !== i); toast(`docker image rm ${i.name}:${i.tag}`); diskPage(); }
+    if (await ask({ title: 'Delete this image?', body: `<p>${esc(i.name)} ${esc(i.tag)}, ${plain(mb(i.size))}. ${i.undo ? `It is the version from before the last update of ${esc(i.undo)}. Without it you cannot undo that update.` : 'Nothing uses it. Docker can pull it again later.'}</p>`, cmd: `docker image rm ${ref(i)}`, ok: 'Delete', danger: true })) { imgs = imgs.filter((x) => x !== i); toast(`docker image rm ${ref(i)}`); diskPage(); }
   };
   $('[data-clean]').onclick = async () => {
     const off = local ? h.stacks.flatMap((st) => st.services.filter((v) => v.state === 'stopped').map((v) => cname(st, v))) : [];
-    const loose = (i) => i.name === '<none>';
+    const loose = (i) => i.name === '<none>' || (i.id && !i.undo), none = (i) => i.name === '<none>'; // images kept for an undo are not ticked
     const items = [
       ...(cache ? [['cache', 'Build cache', `${disk.cache.n} layers`, cache, true]] : []),
-      ...un.map((i, k) => [`i${k}`, loose(i) ? 'Untagged image' : i.name, loose(i) ? '4f1c9a07be21' : i.tag, i.size, loose(i)]).sort((a, b) => b[4] - a[4]),
+      ...un.map((i, k) => [`i${k}`, none(i) ? 'Untagged image' : i.name, none(i) ? '4f1c9a07be21' : i.undo ? `undo for ${i.undo}` : i.tag, i.size, loose(i)]).sort((a, b) => b[4] - a[4]),
       ...off.map((n) => [`c:${n}`, n, 'stopped container', 2, false])];
     const cmdFor = (names) => {
-      const im = names.filter((n) => /^i\d/.test(n)).map((n) => un[+n.slice(1)]).map((i) => (loose(i) ? '4f1c9a07be21' : `${i.name}:${i.tag}`)), co = names.filter((n) => n.startsWith('c:')).map((n) => n.slice(2));
+      const im = names.filter((n) => /^i\d/.test(n)).map((n) => un[+n.slice(1)]).map((i) => (none(i) ? '4f1c9a07be21' : ref(i))), co = names.filter((n) => n.startsWith('c:')).map((n) => n.slice(2));
       return [names.includes('cache') && 'docker builder prune -af', im.length && `docker image rm ${im.join(' ')}`, co.length && `docker rm ${co.join(' ')}`].filter(Boolean).join('\n');
     };
     const d = await ask({
@@ -755,7 +814,7 @@ function hostsPage() {
   document.title = 'Hosts - Docky';
   main.innerHTML = `<div class="page mid"><div class="dkhead"><div><h1>Hosts</h1><p>Remote hosts get containers, logs, shell, metrics and images. Compose files are edited on this machine only.</p></div><button class="btn primary" data-add>Add host</button></div><ul class="hlist"></ul><div class="soon"><b>Agents</b><span>Coming soon</span><p>A small helper you run on another host, so its compose files and inactive apps show up here too.</p></div></div>`;
   const list = () => {
-    $('.hlist').innerHTML = hosts.map((h) => `<li><i class="dot ${h.online ? 'running' : 'error'}"></i><div><b>${esc(h.name)}</b><code>${h.kind === 'tcp' ? 'tcp://' : ''}${esc(h.addr)}</code></div><span class="hinfo">${h.online ? `Docker ${h.version}, ${h.stacks.reduce((a, s) => a + s.services.filter((v) => v.state !== 'none').length, 0)} containers` : `<span class="err">${esc(h.error)}</span>`}${h.kind === 'tcp' ? (h.tls ? ', TLS' : ', no TLS') : ''}</span><span class="hbtn">${h.local ? '' : `<button class="ib" data-ed="${h.id}" aria-label="Edit ${esc(h.name)}" title="Edit">${icon('pen')}</button><button class="ib" data-rm="${h.id}" aria-label="Remove ${esc(h.name)}" title="Remove">${icon('trash')}</button>`}</span></li>`).join('');
+    $('.hlist').innerHTML = hosts.map((h) => `<li><i class="dot ${h.online ? 'running' : 'error'}"></i><div><b>${esc(h.name)}</b><code>${h.kind === 'tcp' ? 'tcp://' : ''}${esc(h.addr)}</code></div><span class="hinfo">${h.online ? `Docker ${h.version}, ${h.stacks.reduce((a, s) => a + s.services.filter((v) => v.state !== 'none').length, 0)} containers` : `<span class="err">${esc(h.error)}</span>`}${h.kind === 'tcp' ? (h.tls ? ', TLS' : ', no TLS') : ''}${h.online ? `<span class="hres">${h.cpus} cores, ${h.ram} GB RAM${h.local ? `, ${disk.total} GB disk` : ''}</span>` : ''}</span><span class="hbtn">${h.local ? '' : `<button class="ib" data-ed="${h.id}" aria-label="Edit ${esc(h.name)}" title="Edit">${icon('pen')}</button><button class="ib" data-rm="${h.id}" aria-label="Remove ${esc(h.name)}" title="Remove">${icon('trash')}</button>`}</span></li>`).join('');
   };
   list();
   const form = async (h) => {
@@ -872,6 +931,7 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && e.target.matches?.('.tools input[type=search]') && !e.target.value) e.target.blur();
 });
 $('[data-skip]').onclick = (e) => { e.preventDefault(); main.focus(); };
+for (const st of homeHost().stacks) if (st.name === 'homeassistant') keepOld(st, st.services[0], '6 days ago'); // sample of an earlier update
 drift();
 render();
 
