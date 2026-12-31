@@ -43,6 +43,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31 (user): All machines in one list.** The home page shows every host's containers, with a machine picker where the search box was. Search and the All/Running/Stopped/Problems filter were removed: not needed.
 - **2026-12-31 (user): No logo in the app**, only the title "Docky". The skull stays as the favicon.
 - **2026-12-31 (user): No Start and Stop buttons at the top.** Every stack and container has its own in the list.
+- **2026-12-31 (user): No border around the shell.** It looks like the logs.
 
 ## Safety
 
