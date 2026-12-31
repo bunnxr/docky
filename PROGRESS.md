@@ -44,5 +44,8 @@
 - New: blank compose first, then from docker run.
 - Update indicator beside the machine picker with a menu to update all or chosen apps, with fake results. The nightly check is described in ARCHITECTURE.md section 13.
 - Green dots removed; yellow and red after the name, inactive rows greyer.
-- Start shows each step in the row and the live output under it, with Cancel, Try again and Open logs. Asked, not decided: a separate Inactive group for apps without containers.
+- Start shows each step in the row and the live output under it, with Cancel, Try again and Open logs.
+- Inactive group at the end of the list, always collapsed at first.
+- No address preview in the corner when hovering over links.
+- Setting "Home list": stacks or single containers.
 - Smoother: pages cross-fade, rows and tabs update in place, logs slide, scroll position kept. Rules in ARCHITECTURE.md section 16.

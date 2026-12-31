@@ -95,7 +95,7 @@ Container { host, id, name, image, imageId, imageSize: number|null,
             protected: boolean }
 
 Problem   { severity: "error"|"warning", message, path: string|null, line: number|null }
-Settings  { authEnabled: boolean, username: string|null, dockerDir: string, allowedHosts: string[], version: string }
+Settings  { authEnabled: boolean, username: string|null, dockerDir: string, allowedHosts: string[], homeView: "stacks"|"containers", version: string }
 Notice    { id, severity: "warning"|"error", message }
 Updates   { checkedAt: string|null, containers: string[], failed: number }   // container IDs with a newer image; section 13
 ```
@@ -205,7 +205,7 @@ All need a session unless noted. `{h}` host ID, `{c}` container ID, `{s}` stack 
 | `POST /api/login` (open) | `{username, password}` | 204 + cookie, or 401 `wrong_password` |
 | `POST /api/logout` | none | 204 |
 | `PUT /api/account` | `{currentPassword, username?, newPassword?}` | 204 |
-| `PUT /api/settings` | `{currentPassword?, authEnabled?, allowedHosts?}` | `Settings`. Changing `authEnabled` needs `currentPassword` |
+| `PUT /api/settings` | `{currentPassword?, authEnabled?, allowedHosts?, homeView?}` | `Settings`. Changing `authEnabled` needs `currentPassword` |
 
 After setup or login the client reloads the page, which brings the state.
 
@@ -512,6 +512,9 @@ Usage { count, active, size, reclaimable }
 - **Start shows every step, where you clicked.** The row's status follows along: Looking up, Fetching 40 %, Unpacking, Creating, Starting; services whose turn has not come say Waiting. Under the row a box opens with the step in words ("Fetching web, 82 of 182 MB"), a bar, the command and Docker's own output, and Cancel. When it is up the box closes by itself after about 2 s. When it fails, or the container stops again at once, it stays open with the reason, Try again, Open files or Open logs, and Close. The same box shows on the app's page. Start, "Create and start" and Start on the Files tab all use it; updates of several apps have their own page with the same steps.
 - Where the steps come from: a `start` job sends them over `joblog` and `JobItem.progress` (Compose's JSON progress, section 10). Download sizes are summed over the layers; lines about the same layer or container replace each other instead of piling up. Starting an existing container goes through the Docker API, which gives no steps, so there it is only Starting and the result.
 - Status marks: none for running or stopped. A yellow dot (stack partly running) or a red one (error, unhealthy, invalid file) sits after the name; a small spinner while something runs. Stopped and never-created rows are greyer as a whole. The status column always says it in words.
+- **Home view**, set in Settings and the same in every browser: `stacks` (default) groups containers under their stack; `containers` gives every container its own row, sorted by container name within its machine, without stack rows or "Collapse all". Services that have no container are not shown there. The Inactive group and the update line are the same in both.
+- **Inactive** stacks (status `inactive`: a folder with a compose file and no container) are not in the main list. They are in an "Inactive" group with a count at the end of this machine's list, in a darker grey and without status text. The group is always closed when the page opens; it is not remembered. Starting one moves it to its place in the list at once and the page scrolls there; deleting its containers moves it back. **Stopped** ones have a container and stay in the list, grey, with "Stopped 3 w". A folder with an invalid file stays in the list, since it needs attention.
+- Links have no `href`, so the browser does not show the address in a corner on hover. One handler gives them click, Enter, middle click and Ctrl+click (new tab). The browser's right-click "Open in new tab" is lost.
 - Smooth changes, all in the browser and only on opacity or transform:
   - The top bar never redraws. Pages cross-fade in 140 ms (View Transitions), and clicks work during it. Browsers without it switch at once.
   - Another tab or service of the open stack keeps the page and swaps only the pane.

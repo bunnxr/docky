@@ -1,4 +1,4 @@
-import { $, $$, esc, wait, icon, spin, mb, rate, pct, plain, toast, ask, pop, closePop, menu, patch, patchList, swap } from './ui.js';
+import { $, $$, esc, wait, icon, spin, mb, rate, pct, plain, toast, ask, pop, closePop, menu, patch, patchList, swap, calm } from './ui.js';
 import { hosts, DIR, unusedImages, disk, filesOf } from './data.js';
 import { createEditor, kindOf } from './editor.js';
 import { convert } from './convert.js';
@@ -7,8 +7,8 @@ import { mountShell, cname } from './terminal.js';
 
 // ---------------------------------------------------------------- state
 const saved = JSON.parse(localStorage.getItem('docky-mock') ?? '{}');
-const S = { setup: false, authed: false, login: true, user: 'admin', show: 'all', ...saved, shut: new Set(['nextcloud', 'paperless']) };
-const keep = () => localStorage.setItem('docky-mock', JSON.stringify({ setup: S.setup, authed: S.authed, login: S.login, user: S.user, show: S.show }));
+const S = { setup: false, authed: false, login: true, user: 'admin', show: 'all', view: 'stacks', ...saved, shut: new Set(['nextcloud', 'paperless']) };
+const keep = () => localStorage.setItem('docky-mock', JSON.stringify({ setup: S.setup, authed: S.authed, login: S.login, user: S.user, show: S.show, view: S.view }));
 // every stack knows its machine; its id is unique across machines
 const allStacks = () => hosts.flatMap((h) => h.stacks.map((st) => { st.host = h; return st; }));
 const shown = () => hosts.filter((h) => S.show === 'all' || h.id === S.show);
@@ -92,7 +92,7 @@ async function copy(t, b) {
 // Docky would die halfway through, so it only shows what to type
 function selfMenu(btn, st) {
   pop(btn, (el) => {
-    el.innerHTML = `<p>Docky cannot stop, restart or update itself. Run this on the server:</p>${[['Restart', SELF_CMD], ['Update', `cd ${DIR}/docky && docker compose pull && docker compose up -d`]].map(([t, c]) => `<div class="selfl"><b>${t}</b><button class="link" data-c="${esc(c)}">Copy</button></div><pre class="cmd">${esc(c)}</pre>`).join('')}<a class="item" href="#/s/docky/docky/logs">${icon('file')}Logs</a><a class="item" href="#/s/docky/docky/files">${icon('pen')}Files</a>`;
+    el.innerHTML = `<p>Docky cannot stop, restart or update itself. Run this on the server:</p>${[['Restart', SELF_CMD], ['Update', `cd ${DIR}/docky && docker compose pull && docker compose up -d`]].map(([t, c]) => `<div class="selfl"><b>${t}</b><button class="link" data-c="${esc(c)}">Copy</button></div><pre class="cmd">${esc(c)}</pre>`).join('')}<a class="item" tabindex="0" role="link" data-to="#/s/docky/docky/logs">${icon('file')}Logs</a><a class="item" tabindex="0" role="link" data-to="#/s/docky/docky/files">${icon('pen')}Files</a>`;
     el.onclick = (e) => { const c = e.target.closest('[data-c]'); if (c) copy(c.dataset.c, c); };
   }, { cls: 'self', align: 'end' });
 }
@@ -116,11 +116,11 @@ function rowMenu(btn, st, v) {
 
 // ---------------------------------------------------------------- top bar
 function header(route) {
-  if (!top.hidden) { for (const a of $$('.nav', top)) a.hash === `#/${route}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); return; }
+  if (!top.hidden) { for (const a of $$('.nav', top)) a.dataset.to === `#/${route}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); return; }
   top.hidden = false;
-  const link = (r, t) => `<a class="nav" href="#/${r}" ${route === r ? 'aria-current="page"' : ''}>${t}</a>`;
+  const link = (r, t) => `<a class="nav" tabindex="0" role="link" data-to="#/${r}" ${route === r ? 'aria-current="page"' : ''}>${t}</a>`;
   top.innerHTML = `<div class="bar">
-    <a class="brand" href="#/" aria-label="Docky, home">Docky</a>
+    <a class="brand" tabindex="0" role="link" data-to="#/" aria-label="Docky, home">Docky</a>
     <nav aria-label="Main"><span class="navs">${link('new', 'New')}${link('disk', 'Disk')}${link('hosts', 'Hosts')}${link('settings', 'Settings')}</span></nav></div>`;
 }
 
@@ -168,7 +168,10 @@ function hostMenu(btn, cur, all, pick) {
 }
 
 // ---------------------------------------------------------------- home
+// Only a folder with a compose file: nothing created yet, nothing being started, nothing wrong with it
+const inactive = (st) => !st.broken && !st.run && st.services.every((v) => v.state === 'none' && !v.busy);
 function home() {
+  const open = new Set(); // machines whose Inactive group is open; always closed when you come back
   const bar = () => `${hostBtn(S.show)}${updBtn()}<button class="link" data-all></button>`;
   document.title = 'Docky';
   main.innerHTML = `<div class="page"><h1 class="sr">Containers</h1>
@@ -181,7 +184,7 @@ function home() {
   const ports = (v, st) => {
     if (v.net === 'host') return '<span class="dim" title="Uses the host network">host</span>';
     if (!v.ports.length) return '';
-    const shown = v.ports.slice(0, 2).map((p) => `<a href="#" data-port="${p.split(':')[0]}" data-on="${esc(st.host.local ? location.hostname : st.host.addr.split(':')[0])}" title="${p.split(':')[0]} on the host, ${p.split(':')[1]} inside">${p.split(':')[0]}</a>`).join('');
+    const shown = v.ports.slice(0, 2).map((p) => `<a tabindex="0" role="link" data-port="${p.split(':')[0]}" data-on="${esc(st.host.local ? location.hostname : st.host.addr.split(':')[0])}" title="${p.split(':')[0]} on the host, ${p.split(':')[1]} inside">${p.split(':')[0]}</a>`).join('');
     return isUp(v) ? shown : `<span class="dim">${v.ports.map((p) => p.split(':')[0]).join(' ')}</span>`;
   };
   const metrics = (v, key) => {
@@ -195,10 +198,10 @@ function home() {
     const b = (verb, ic, label, dis, why) => `<button class="ib" data-act="${verb}" data-row="${key}" aria-label="${label} ${esc(key)}" title="${why || label}" ${dis ? 'disabled' : ''}>${icon(ic)}</button>`;
     return `<span class="acts" role="cell">${st.broken || st.self ? '' : `<span class="quick">${some(canStop) ? b('stop', 'stop', 'Stop') : b('start', 'play', 'Start')}${b('restart', 'restart', 'Restart', !some(canStop))}${b('delete', 'trash', 'Delete', !some((x) => x.state !== 'none'))}</span>`}<button class="ib more" data-more data-row="${key}" aria-haspopup="menu" aria-expanded="false" aria-label="More for ${esc(key)}">${icon('more')}</button></span>`;
   };
-  const line = (st, v, sub) => {
+  const line = (st, v, sub, name = sub ? v.name : st.name) => {
     const key = `${sid(st)}/${v.name}`, s = dotState(v, st);
-    if (st.broken) return `<div class="row" role="row" data-k="${esc(key)}" data-s="error"><a class="name" role="cell" href="#/s/${key}/files"><span>${esc(st.name)}</span>${flag('error')}</a><span class="c st err" role="cell">Compose file invalid</span><span class="why" role="cell">Line ${st.broken.line}: ${esc(st.broken.msg)} <a href="#/s/${key}/files">Fix it</a></span>${buttons(st, v, key)}</div>`;
-    return `<div class="row ${sub ? 'sub' : ''}" role="row" data-k="${esc(key)}" data-s="${s}"><a class="name" role="cell" href="#/s/${key}/logs"><span>${esc(sub ? v.name : st.name)}</span>${flag(s)}${st.self ? '<em>this app</em>' : ''}</a><span class="c st ${v.state === 'error' ? 'err' : ''}" role="cell">${esc(status(v, st))}</span>${metrics(v, key)}<span class="c ports" role="cell">${ports(v, st)}</span>${buttons(st, v, key)}</div>`;
+    if (st.broken) return `<div class="row" role="row" data-k="${esc(key)}" data-s="error"><a class="name" role="cell" tabindex="0" role="link" data-to="#/s/${key}/files"><span>${esc(st.name)}</span>${flag('error')}</a><span class="c st err" role="cell">Compose file invalid</span><span class="why" role="cell">Line ${st.broken.line}: ${esc(st.broken.msg)} <a tabindex="0" role="link" data-to="#/s/${key}/files">Fix it</a></span>${buttons(st, v, key)}</div>`;
+    return `<div class="row ${sub ? 'sub' : ''} ${inactive(st) ? 'idle' : ''}" role="row" data-k="${esc(key)}" data-s="${s}"><a class="name" role="cell" tabindex="0" role="link" data-to="#/s/${key}/logs"><span>${esc(name)}</span>${flag(s)}${st.self ? '<em>this app</em>' : ''}</a><span class="c st ${v.state === 'error' ? 'err' : ''}" role="cell">${inactive(st) ? '' : esc(status(v, st))}</span>${metrics(v, key)}<span class="c ports" role="cell">${ports(v, st)}</span>${buttons(st, v, key)}</div>`;
   };
   const group = (st) => {
     const vs = st.services;
@@ -208,11 +211,17 @@ function home() {
     const up = st.services.filter(isUp).length, busy = st.services.some((v) => v.busy);
     const s = busy ? 'busy' : st.services.some((v) => v.state === 'error') ? 'error' : up === st.services.length ? 'running' : up ? 'part' : st.services.every((v) => v.state === 'none') ? 'none' : 'stopped';
     const agg = shut && up ? ['cpu', 'ram', 'img', 'down', 'up'].map((m) => (m === 'img' ? `<span class="c n img">${mb(st.services.reduce((a, v) => a + v.size, 0))}</span>` : `<span class="c n" data-m="${m}" data-sum="${esc(sid(st))}"></span>`)).join('') : '<span class="gap"></span>';
-    return `<div class="row head" role="row" data-k="${esc(sid(st))}" data-s="${s}"><button class="name" role="cell" data-fold="${esc(sid(st))}" aria-expanded="${!shut}"><span>${esc(st.name)}</span>${flag(s)}${icon('chev')}</button><span class="c st" role="cell">${busy ? esc(st.services.find((v) => v.busy && v.busy !== 'Waiting')?.busy ?? 'Waiting') : up === st.services.length ? `${up} running` : up ? `${up} of ${st.services.length} running` : st.services.every((v) => v.state === 'none') ? 'Not created' : `Stopped`}</span>${agg}${shut && up ? '<span></span>' : ''}${buttons(st, null, sid(st))}</div>${shut ? '' : vs.map((v) => line(st, v, true) + (st.run?.only === v.name ? box : '')).join('')}${shut || !st.run?.only ? box : ''}`;
+    return `<div class="row head ${inactive(st) ? 'idle' : ''}" role="row" data-k="${esc(sid(st))}" data-s="${s}"><button class="name" role="cell" data-fold="${esc(sid(st))}" aria-expanded="${!shut}"><span>${esc(st.name)}</span>${flag(s)}${icon('chev')}</button><span class="c st" role="cell">${busy ? esc(st.services.find((v) => v.busy && v.busy !== 'Waiting')?.busy ?? 'Waiting') : up === st.services.length ? `${up} running` : up ? `${up} of ${st.services.length} running` : inactive(st) ? '' : st.services.every((v) => v.state === 'none') ? 'Not created' : `Stopped`}</span>${agg}${shut && up ? '<span></span>' : ''}${buttons(st, null, sid(st))}</div>${shut ? '' : vs.map((v) => line(st, v, true) + (st.run?.only === v.name ? box : '')).join('')}${shut || !st.run?.only ? box : ''}`;
   };
+  // Every container on its own row, by container name. The output box goes under the row it belongs to.
+  const flat = (sts) => sts.flatMap((st) => {
+    const vs = st.services.filter((v) => st.broken || v.busy || v.state !== 'none' || st.run?.only === v.name || (st.run && st.services.every((x) => x.state === 'none')));
+    const at = st.run?.only ?? vs[0]?.name;
+    return vs.map((v) => [cname(st, v), line(st, v, false, cname(st, v)) + (st.run && v.name === at ? runBox(st) : '')]);
+  }).sort((a, b) => a[0].localeCompare(b[0])).map((x) => x[1]).join('');
   refresh = () => {
     const f = document.activeElement?.dataset, fk = f?.row ? [f.act, f.row] : f?.fold ? ['fold', f.fold] : null;
-    const multi = stacks().filter((x) => x.services.length > 1);
+    const multi = stacks().filter((x) => S.view === 'stacks' && x.services.length > 1 && !inactive(x));
     const allShut = multi.every((x) => S.shut.has(sid(x)));
     patch($('.tools.home'), bar());
     $('[data-all]').textContent = allShut ? 'Expand all' : 'Collapse all';
@@ -221,8 +230,11 @@ function home() {
     const hs = shown();
     const rows = hs.map((h) => {
       const title = hs.length > 1 ? `<div class="mach" role="row" data-k="m ${esc(h.id)}"><b role="cell">${esc(h.name)}</b>${h.online ? '' : `<span class="err" role="cell">${esc(h.error)}</span>`}</div>` : '';
-      if (!h.online) return title || `<p class="empty" data-k="e ${esc(h.id)}"><b>${esc(h.name)} is not answering.</b> ${esc(h.error)} on ${esc(h.addr)}. <a href="#/hosts">Open Hosts</a></p>`;
-      return title + (stacks().filter((st) => st.host === h).map(group).join('') || `<p class="empty" data-k="e ${esc(h.id)}">No containers here yet.</p>`);
+      if (!h.online) return title || `<p class="empty" data-k="e ${esc(h.id)}"><b>${esc(h.name)} is not answering.</b> ${esc(h.error)} on ${esc(h.addr)}. <a tabindex="0" role="link" data-to="#/hosts">Open Hosts</a></p>`;
+      const mine = stacks().filter((st) => st.host === h), idle = mine.filter(inactive);
+      const more = idle.length ? `<div class="row inact" role="row" data-k="i ${esc(h.id)}" data-s="none"><button class="name" role="cell" data-idle="${esc(h.id)}" aria-expanded="${open.has(h.id)}"><span>Inactive</span><em>${idle.length}</em>${icon('chev')}</button></div>${open.has(h.id) ? idle.map(group).join('') : ''}` : '';
+      const act = mine.filter((st) => !inactive(st));
+      return title + ((S.view === 'stacks' ? act.map(group).join('') : flat(act)) + more || `<p class="empty" data-k="e ${esc(h.id)}">No containers here yet.</p>`);
     }).join('');
     patchList(table, `${hs.some((h) => h.online) ? `<div class="row th" role="row" data-k="th"><span role="columnheader">Name</span><span role="columnheader">Status</span><span class="n" role="columnheader">CPU</span><span class="n" role="columnheader">RAM</span><span class="n" role="columnheader">Image</span><span class="n" role="columnheader">Down</span><span class="n" role="columnheader">Up</span><span class="ports" role="columnheader">Ports</span><span></span></div>` : ''}${rows}`);
     outEnd();
@@ -236,6 +248,8 @@ function home() {
     if (p) { e.preventDefault(); return toast(`opens http://${p.dataset.on}:${p.dataset.port}`); }
     const f = e.target.closest('[data-fold]');
     if (f) { S.shut.has(f.dataset.fold) ? S.shut.delete(f.dataset.fold) : S.shut.add(f.dataset.fold); return refresh(); }
+    const i = e.target.closest('[data-idle]');
+    if (i) { const id = i.dataset.idle; open.has(id) ? open.delete(id) : open.add(id); return refresh(); }
     const a = e.target.closest('[data-act]');
     if (a) return act(a.dataset.act, ...of(a.dataset.row));
     const m = e.target.closest('[data-more]');
@@ -296,10 +310,10 @@ function service(name, svcName, tab = 'logs') {
   if (!v) return go('/');
   document.title = `${st.name} - Docky`;
   if (st.broken) tab = 'files';
-  const head = `<div class="shead"><a class="ib" href="#/" aria-label="Back to all services">${icon('back')}</a><h1>${esc(st.name)}</h1>${st.host.local ? '' : `<span class="onhost">on ${esc(st.host.name)}</span>`}<span class="sstat"></span><span class="sacts"></span></div>`;
-  const links = () => st.services.map((x) => `<a href="#/s/${name}/${x.name}/${tab}" class="${isUp(x) || x.busy || x.state === 'error' ? '' : 'off'}" ${x === v ? 'aria-current="page"' : ''}><span>${esc(x.name)}</span>${flag(dotState(x, st))}</a>`).join('');
+  const head = `<div class="shead"><a class="ib" tabindex="0" role="link" data-to="#/" aria-label="Back to all services">${icon('back')}</a><h1>${esc(st.name)}</h1>${st.host.local ? '' : `<span class="onhost">on ${esc(st.host.name)}</span>`}<span class="sstat"></span><span class="sacts"></span></div>`;
+  const links = () => st.services.map((x) => `<a tabindex="0" role="link" data-to="#/s/${name}/${x.name}/${tab}" class="${isUp(x) || x.busy || x.state === 'error' ? '' : 'off'}" ${x === v ? 'aria-current="page"' : ''}><span>${esc(x.name)}</span>${flag(dotState(x, st))}</a>`).join('');
   const nav = () => `${st.services.length > 1 ? `<div class="seg svcs" role="group" aria-label="Service">${links()}</div>` : ''}
-    <div class="stabs"><nav class="tabs" aria-label="Service pages">${[['logs', 'Logs'], ['shell', 'Shell'], ['files', 'Files']].map(([k, t]) => `<a href="#/s/${name}/${v.name}/${k}" ${k === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav><dl class="mets"></dl></div>`;
+    <div class="stabs"><nav class="tabs" aria-label="Service pages">${[['logs', 'Logs'], ['shell', 'Shell'], ['files', 'Files']].map(([k, t]) => `<a tabindex="0" role="link" data-to="#/s/${name}/${v.name}/${k}" ${k === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav><dl class="mets"></dl></div>`;
   main.innerHTML = `<div class="page full">${head}<div class="snav">${nav()}</div><div class="srun"></div></div>`;
   let pane, was;
   const mount = () => {
@@ -445,8 +459,8 @@ function drawJob() {
       ${phase === 'order' ? `<span class="dbtn">${items.length > 1 ? `<button class="ib" data-mv="-1" data-n="${it.st.name}" ${i ? '' : 'disabled'} aria-label="Move ${esc(it.st.name)} up">${icon('up')}</button><button class="ib" data-mv="1" data-n="${it.st.name}" ${i < items.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(it.st.name)} down">${icon('down')}</button><button class="ib" data-rm="${i}" aria-label="Leave out ${esc(it.st.name)}">${icon('x')}</button>` : ''}</span>` : `<span class="dsay">${(it.state === 'pull' || it.state === 'up') && it.step ? esc(it.step) : say[it.state]}${it.time ? ` in ${it.time} s` : ''}</span>`}</div>
       ${phase !== 'order' && (it.state === 'pull' || it.state === 'up') ? `<div class="bar2"><i style="transform:scaleX(${it.p})"></i></div>` : ''}
       ${phase === 'order' ? `<pre class="cmd">${esc(cmdsOf(it).join('\n'))}</pre>` : it.state === 'wait' || it.state === 'skip' ? '' : `<details ${it.state === 'failed' || it.state === 'pull' || it.state === 'up' ? 'open' : ''}><summary>${it.state === 'done' ? 'Show output' : 'Output'}</summary><pre class="out">${outHtml(it)}</pre></details>`}
-      ${phase === 'end' && it.state === 'failed' ? `<div class="rowbtns"><a class="btn sm" href="#/s/${it.st.name}/${it.st.services[0].name}/files">Open files</a><button class="btn sm" data-again="${i}">Try again</button></div>` : ''}</li>`).join('')}</ol>
-    <div class="dend">${phase === 'order' ? `<a class="btn" href="#/">Cancel</a><button class="btn primary" data-run>${pull ? 'Pull and recreate' : 'Start'} ${items.length === 1 ? esc(items[0].st.name) : `${items.length} stacks`}</button>` : phase === 'run' ? `<button class="btn" data-halt ${job.halt ? 'disabled' : ''}>${job.halt ? 'Stopping after this one' : 'Stop after this one'}</button>` : '<a class="btn primary" href="#/">Back to services</a>'}</div>`);
+      ${phase === 'end' && it.state === 'failed' ? `<div class="rowbtns"><a class="btn sm" tabindex="0" role="link" data-to="#/s/${it.st.name}/${it.st.services[0].name}/files">Open files</a><button class="btn sm" data-again="${i}">Try again</button></div>` : ''}</li>`).join('')}</ol>
+    <div class="dend">${phase === 'order' ? `<a class="btn" tabindex="0" role="link" data-to="#/">Cancel</a><button class="btn primary" data-run>${pull ? 'Pull and recreate' : 'Start'} ${items.length === 1 ? esc(items[0].st.name) : `${items.length} stacks`}</button>` : phase === 'run' ? `<button class="btn" data-halt ${job.halt ? 'disabled' : ''}>${job.halt ? 'Stopping after this one' : 'Stop after this one'}</button>` : '<a class="btn primary" tabindex="0" role="link" data-to="#/">Back to services</a>'}</div>`);
   for (const b of $$('button', box)) b.onclick = null;
   const outs = $$('.out', box); outs.forEach((o) => (o.scrollTop = o.scrollHeight));
   if (fk) ($(`${fk}:not([disabled])`) ?? $(`[data-n="${f.n}"]:not([disabled])`))?.focus();
@@ -525,7 +539,10 @@ async function startHere(st, v) {
   const it = { st, only: v?.name, svcs: v && st.services.length > 1 ? [v.name] : null, log: [], p: 0 };
   st.run = it;
   const made = (v ? [v] : st.services).every((x) => x.state !== 'none');
-  const ok = await work(it, 'start', [made ? command('start', st, v) : cmdsOf(it, 'start')[0]], () => refresh?.());
+  const going = work(it, 'start', [made ? command('start', st, v) : cmdsOf(it, 'start')[0]], () => refresh?.());
+  // the row may have moved up out of the Inactive group
+  $(`[data-k="run ${CSS.escape(sid(st))}"]`)?.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+  const ok = await going;
   it.state = ok ? 'done' : 'failed';
   refresh?.();
   if (ok) { await wait(2200); if (st.run === it) { delete st.run; refresh?.(); } }
@@ -537,6 +554,17 @@ const runBox = (st) => {
     ${live ? `<div class="bar2"><i style="transform:scaleX(${it.p.toFixed(3)})"></i></div>` : ''}<pre class="out">${outHtml(it)}</pre></div>`;
 };
 const outEnd = () => $$('.runbox .out').forEach((o) => (o.scrollTop = o.scrollHeight));
+// Links without href, so the browser shows no address bar at the bottom while hovering. This gives them back what links do.
+const isLink = (e) => e.target.closest?.('a[data-to], a[data-port]');
+const openTab = (a) => a.dataset.to && window.open(a.dataset.to, '_blank', 'noopener');
+document.addEventListener('click', (e) => {
+  const a = isLink(e);
+  if (!a?.dataset.to) return;
+  e.ctrlKey || e.metaKey || e.shiftKey ? openTab(a) : (location.hash = a.dataset.to);
+});
+document.addEventListener('mousedown', (e) => { if (e.button === 1 && isLink(e)) e.preventDefault(); });
+document.addEventListener('auxclick', (e) => { const a = isLink(e); if (a && e.button === 1) openTab(a); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('a[data-to], a[data-port]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('[data-rx]'), st = b && findStack(b.dataset.id), it = st?.run;
   if (!it) return;
@@ -770,10 +798,17 @@ function hostsPage() {
 function settings() {
   document.title = 'Settings - Docky';
   main.innerHTML = `<div class="page mid"><h1>Settings</h1>
+    <div class="set"><div><h2 id="lv">Home list</h2><p data-vt></p></div><div class="seg" role="group" aria-labelledby="lv"><button data-view="stacks">Stacks</button><button data-view="containers">Containers</button></div></div>
     <div class="set"><div><h2 id="ll">Login</h2><p data-lt></p></div><button class="switch" role="switch" aria-labelledby="ll" data-login><i></i></button></div>
     <div class="set" data-pw><div><h2>Password</h2><p>Signed in as ${esc(S.user)}.</p></div><span class="rowbtns"><button class="btn sm" data-chg>Change password</button><button class="btn sm" data-out>Log out</button></span></div>
     <div class="set"><div><h2>Docker folder</h2><p>Set with <code>DOCKY_DIR</code> in Docky's own compose file, so it cannot be changed here.</p></div><code class="ro">${DIR}</code></div>
     <div class="set"><div><h2>Version</h2><p>Docky 0.1.0, Docker 29.10.2, Compose 5.8.1</p></div></div></div>`;
+  const view = () => {
+    $$('[data-view]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === S.view));
+    $('[data-vt]').textContent = S.view === 'stacks' ? 'Containers are grouped under their stack.' : 'Every container has its own row, without stacks.';
+  };
+  $$('[data-view]').forEach((b) => (b.onclick = () => { S.view = b.dataset.view; keep(); view(); }));
+  view();
   const sw = $('[data-login]');
   const draw = () => { sw.setAttribute('aria-checked', S.login); $('[data-lt]').textContent = S.login ? 'Docky asks for a username and password.' : 'Off. Anyone who can open this page controls Docker.'; $('[data-lt]').className = S.login ? '' : 'warn'; $('[data-pw]').hidden = !S.login; };
   draw();
@@ -800,7 +835,7 @@ function auth(first) {
     <label class="field"><span>Password</span><input name="p" type="password" autocomplete="${first ? 'new-password' : 'current-password'}"></label>
     ${first ? '<label class="field"><span>Password again</span><input name="b" type="password" autocomplete="new-password"></label>' : ''}
     <p class="err" role="alert" hidden></p><button class="btn primary">${first ? 'Create login' : 'Log in'}</button></form>
-    <p class="mock">Mock-up: ${first ? 'any name and an 8 character password will do. <a href="#/login">See the normal login</a>' : 'any password works. <a href="#/setup">See the first visit</a>'}</p></div>`;
+    <p class="mock">Mock-up: ${first ? 'any name and an 8 character password will do. <a tabindex="0" role="link" data-to="#/login">See the normal login</a>' : 'any password works. <a tabindex="0" role="link" data-to="#/setup">See the first visit</a>'}</p></div>`;
   const form = $('form', main);
   $(first ? '[name=u]' : '[name=p]', form).focus();
   form.onsubmit = (e) => {
