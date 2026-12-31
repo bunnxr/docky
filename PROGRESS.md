@@ -49,6 +49,7 @@
 - Inactive group at the end of the list, always collapsed at first.
 - No address preview in the corner when hovering over links.
 - Setting "Home list": stacks or single containers.
+- "Made by @bunnxr" at the end of Settings.
 - Smoother: pages cross-fade, rows and tabs update in place, logs slide, scroll position kept. Rules in ARCHITECTURE.md section 16.
 
 ### 2026-12-31: explaining errors, planned

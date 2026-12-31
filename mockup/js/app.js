@@ -560,7 +560,7 @@ const openTab = (a) => a.dataset.to && window.open(a.dataset.to, '_blank', 'noop
 document.addEventListener('click', (e) => {
   const a = isLink(e);
   if (!a?.dataset.to) return;
-  e.ctrlKey || e.metaKey || e.shiftKey ? openTab(a) : (location.hash = a.dataset.to);
+  e.ctrlKey || e.metaKey || e.shiftKey || a.dataset.to.startsWith('https:') ? openTab(a) : (location.hash = a.dataset.to);
 });
 document.addEventListener('mousedown', (e) => { if (e.button === 1 && isLink(e)) e.preventDefault(); });
 document.addEventListener('auxclick', (e) => { const a = isLink(e); if (a && e.button === 1) openTab(a); });
@@ -802,7 +802,8 @@ function settings() {
     <div class="set"><div><h2 id="ll">Login</h2><p data-lt></p></div><button class="switch" role="switch" aria-labelledby="ll" data-login><i></i></button></div>
     <div class="set" data-pw><div><h2>Password</h2><p>Signed in as ${esc(S.user)}.</p></div><span class="rowbtns"><button class="btn sm" data-chg>Change password</button><button class="btn sm" data-out>Log out</button></span></div>
     <div class="set"><div><h2>Docker folder</h2><p>Set with <code>DOCKY_DIR</code> in Docky's own compose file, so it cannot be changed here.</p></div><code class="ro">${DIR}</code></div>
-    <div class="set"><div><h2>Version</h2><p>Docky 0.1.0, Docker 29.10.2, Compose 5.8.1</p></div></div></div>`;
+    <div class="set"><div><h2>Version</h2><p>Docky 0.1.0, Docker 29.10.2, Compose 5.8.1</p></div></div>
+    <p class="by">Made by <a tabindex="0" role="link" data-to="https://bunnxr.com">@bunnxr</a></p></div>`;
   const view = () => {
     $$('[data-view]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === S.view));
     $('[data-vt]').textContent = S.view === 'stacks' ? 'Containers are grouped under their stack.' : 'Every container has its own row, without stacks.';
