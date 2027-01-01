@@ -170,12 +170,12 @@ export function paintLive() {
     let val;
     if (el.dataset.sum) { val = null; for (const v of findStack(el.dataset.sum)?.services ?? []) { const x = v.up && figure(v)?.[m]; if (typeof x === 'number') val = (val ?? 0) + x; } }
     else { const i = el.dataset.id.lastIndexOf('/'), v = findStack(el.dataset.id.slice(0, i))?.services.find((x) => x.name === el.dataset.id.slice(i + 1)), f = v?.up && figure(v); val = f ? f[m] : null; if (f && val === null && m === 'ram') val = undefined; }
-    if (val === null) { if (el._h !== '') { el.textContent = ''; el._h = ''; el._u = null; } continue; }
+    if (val === null) { if (el._h !== '' || el.firstChild) { el.textContent = ''; el._h = ''; el._u = null; } continue; }
     const html = val === undefined ? '&ndash;' : m === 'cpu' ? pct(val) : m === 'ram' ? mb(val / 1048576) : rate(val / 1000);
-    if (el._h === html) continue;
+    if (el._h === html && el.firstChild) continue; // a redraw may have emptied it
     // same unit: only the text changes, no elements are made
     const cut = html.indexOf('<'), unit = cut < 0 ? null : html.slice(cut);
-    if (unit && el._u === unit) el.firstChild.data = html.slice(0, cut); else el.innerHTML = html;
+    if (unit && el._u === unit && el.firstChild) el.firstChild.data = html.slice(0, cut); else el.innerHTML = html;
     el._h = html; el._u = unit;
     el.classList.toggle('low', m === 'cpu' ? val < 1 : m === 'ram' ? false : val < 10000);
   }

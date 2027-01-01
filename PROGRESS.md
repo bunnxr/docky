@@ -2,37 +2,51 @@
 
 ## Current state
 
-- Planning is done and written down. **There is no app code yet.**
-- The clickable UI mock-up is in `mockup/` (fake data) and waits for the user's approval.
-- **The image in the README does not exist.** `ghcr.io/bunnxr/docky` can be pulled only after the first release, and after the GHCR package has been set to public by hand.
+- **Docky is built and works**, as its own container and on real apps. Version 0.1.0.
+- All phases of ARCHITECTURE.md section 19 are coded. Backend in Go, frontend in plain JavaScript.
+- A tag `v*` builds the image for amd64 and arm64 and makes the release.
+
+Measured on the image with 9 containers running (targets are for 50, ARCHITECTURE.md section 17):
+
+| What | Measured |
+|---|---|
+| Image | 20 MB compressed, 73 MB unpacked |
+| Start to first answer | 18 ms |
+| RAM | 6 MB with nobody watching, 28 MB with the list open |
+| CPU | 0.01 % with nobody watching, 0.16 % with the list open |
+| First page | under 1 ms on the server, 3 KB |
 
 ## Questions for the user
 
-- `build:` services: Docky cannot build images, because Compose needs buildx for it (about 25 MB more to download, 75 MB on disk). Leave it out (current choice) or add it?
-- "Pull and recreate" and starting several stacks in a chosen order lost their place when the top Start menu was removed. The update menu now covers updating. Is a forced recreate still wanted in each stack's menu? The mock-up still has the code for both (order screen, recreate progress), not reachable for now.
+- `build:` services: Docky cannot build images, because Compose needs buildx for it (about 25 MB more to download). Left out for now.
+- "Pull and recreate" (`deploy`) exists on the server but has no button. Wanted in a stack's menu?
 
 ## Next
 
-1. User approves the mock-up and says to start. Not before (user, 2026-12-31).
-2. Phase 1 (skeleton, login, list): ARCHITECTURE.md section 19. Go has to be installed first, or used through the `golang` image.
-3. Phases 2 to 8, each checked by the tester.
+- Agents for other hosts, announced as coming soon.
 
 ## Not verified yet
 
-- RAM, CPU, paint times and the Go binary's size in the targets are estimates. Correct them after phases 1 and 2.
-- Free disk space through `statfs` from inside a container.
-- What Compose does with a `build:` service when buildx is missing.
-- Anything on Docker versions other than 29.10.2.
+- A real second host over TCP and TLS. Only refusing the same Docker twice was tried.
+- `docky.local` from another device, and a real phone. Phone checks were done in Chrome at phone size.
+- The arm64 image on an arm64 machine.
+- Docker versions other than 29.10.2, and a server with 50 containers.
 - Docker's texts for a full disk, too many downloads and an unreachable registry (section 10).
 
 ## Log
+
+### 2027-01-01: the app
+- Backend, frontend, Dockerfile, release workflow and README pictures. The mock-up became the frontend and its folder is gone.
+- Tested in a browser on real containers: login, list, logs, shell, editor, history, files, new, updates and undo, disk, hosts, settings, and the same on phone size. Unit tests for files, login, compose checks, explanations, the converter and the log reader.
+- As a container: gives port 80 up and takes it back, refuses to stop or delete itself, refuses other sites and visitors without a login, and refuses to start stacks when the docker folder has another path inside than outside.
+- Found and fixed on the way: stop right after a start was refused; live figures could break the switch to another tab.
 
 ### 2026-12-31: project documents
 - Wrote CLAUDE.md, AGENTS.md, INDEX.md, PROGRESS.md, DECISIONS.md, ARCHITECTURE.md and README.md.
 - Checked against Docker 29.10.2 and Compose 5.8.1: API fields, compose file order, project names, validation cases, JSON progress. Tested the schema validator and measured the editor and terminal sizes. No containers were started.
 
 ### 2026-12-31: UI mock-up
-- Added `mockup/`: every screen, clickable, with fake data. Its editor, terminal, compose checker and `docker run` converter are stand-ins.
+- Added the mock-up (since removed): every screen, clickable, with fake data. Its editor, terminal, compose checker and `docker run` converter are stand-ins.
 - No screens yet for: file changed on disk, binary or oversized files, loading older log lines.
 - After the user's review: logo, search and status filter removed; all machines in one list with a machine picker. Checked by clicking through it, also with the same stack name on two machines.
 - Start and Stop buttons at the top removed, with their menus.

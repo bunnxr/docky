@@ -1,2 +1,17 @@
+# made by a build
+/docky
+/web/dist/
 node_modules/
-web/dist/
+
+# data and settings of a local run
+/data/
+.env
+compose.override.yml
+*.log
+
+# editors and systems
+.vscode/
+.idea/
+.claude/
+.DS_Store
+*.swp

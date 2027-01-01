@@ -1,4 +1,4 @@
-// Makes mockup/js/peak.js, the dots of the mountain on the login page:  JS=mockup/js/peak.js node tools/peak.mjs 4 /tmp/peak.png
+// Makes web/src/peak.js, the dots of the mountain on the login page:  JS=web/src/peak.js node tools/peak.mjs 4 /tmp/peak.png
 // 4 picks the landscape. The png is only a preview. Docky itself never runs this.
 import zlib from 'node:zlib'; import fs from 'node:fs';
 const SEED=+(process.argv[2]??3), OUT=process.argv[3]??`d${SEED}.png`, N=+(process.argv[4]??3); // N: picture pixels per dot

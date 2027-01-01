@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Docky: a small, very fast, minimal web app to manage Docker containers and compose stacks. Go backend, Svelte frontend, one container, run with docker compose. It will be a public GitHub repo.
+Docky: a small, very fast, minimal web app to manage Docker containers and compose stacks. Go backend, plain JavaScript frontend, one container, run with docker compose. It will be a public GitHub repo.
 
 ## Read these first
 
@@ -38,7 +38,17 @@ CLAUDE.md and AGENTS.md hold the same text, for different coding agents. Keep th
 
 ## Commands
 
-None yet: there is no code. The builder fills this in during phase 1 (run, build, test).
+```bash
+cd web && npm ci && node node_modules/esbuild/install.js   # once
+node web/build.mjs                  # always before go build: the files are embedded
+go build -o docky ./cmd/docky
+DOCKY_DIR=/path/to/stacks DOCKY_DATA=/path/to/data DOCKY_ADDR=:5007 DOCKY_NAME= ./docky
+go vet ./... && go test ./...       # some need docker compose, and are skipped without it
+node --test web/src/*.test.js
+docker build -t docky:dev .
+```
+
+A tag `v1.2.3` builds the image and makes the release.
 
 ## Gotchas
 
@@ -51,4 +61,5 @@ None yet: there is no code. The builder fills this in during phase 1 (run, build
 - **Never use `prune` for images or containers.** Delete the exact items the user saw.
 - **Never stop, restart or delete the container Docky runs in**, also through its stack.
 - Test only on sample stacks made for it. Leave the user's own stacks and other management tools alone.
-- This machine: 4 GB RAM. Go is not installed. Nothing heavy in the background, and stop test containers when done, except the link the user is looking at.
+- Browser tests: one browser at a time, with a time and memory limit that ends the whole process group.
+- The development machine is small. Nothing heavy in the background, and stop test containers when done.

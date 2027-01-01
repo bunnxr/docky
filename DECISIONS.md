@@ -20,10 +20,13 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 
 ## Technology
 
-- **2026-12-31: Go backend on the Docker API.** One small program with little memory use, and the official client is written in Go.
+- **2027-01-01: Our own small Docker client instead of the official module.** Docky needs about 30 calls; this keeps the program small and the log and stats readers simple.
+- **2026-12-31: Go backend on the Docker API.** One small program with little memory use.
 - **2026-12-31: Official Compose binary for stack actions.** The same behaviour as the command line. Called directly, so the docker CLI (38 MB) is not needed.
 - **2026-12-31: No buildx in the image.** Compose 5 needs it only for `build:`, and it is bigger than everything else together. Open question for the user in PROGRESS.md.
-- **2026-12-31: Svelte and Vite, CodeMirror 6, xterm.js.** Small output; the editor and terminal load only when opened.
+- **2027-01-01: No frontend framework, esbuild only.** The mock-up the user approved was plain JavaScript and already smooth, so it became the app. CodeMirror 6 and xterm.js load only when opened.
+- **2027-01-01: Only the server checks compose files**, 0.5 s after typing. A schema checker in the browser would have been 46 KB more and could disagree with Compose.
+- **2027-01-01: The image is built by a release tag** and the README uses it (user). History and commits carry the GitHub name and its no-reply address, not a real name or mail address (user).
 - **2026-12-31: Plain JavaScript, no TypeScript.** Like the user's portfolio, and one build tool less. Shapes are written down in ARCHITECTURE.md.
 - **2026-12-31: State in memory and inside the first page.** No loading screen and no waiting for Docker.
 - **2026-12-31: WebSocket for everything live, no SSE.** Browsers allow 6 HTTP/1.1 connections per site across all tabs; a few tabs with logs would block the app.
@@ -38,7 +41,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31 (user): Figures are grey, only ports are bright, and the columns sit close together.** Exact figures stay.
 - **2026-12-31 (user): Clicking a port copies the address and port**, Tailscale address first, else the local one, without http.
 - **2026-12-31 (user): Login is one password, no username,** at least 4 characters and no other rules. A still snow mountain in dither dots, drawn by code and not an image file, fills the right side of the login page. Its light takes seconds to work out, so that is done beforehand by `tools/peak.mjs`.
-- **2026-12-31 (user): MIT licence, GitHub user `bunnxr`.** The app is not to be built until the user says so.
+- **2026-12-31 (user): MIT licence, GitHub user `bunnxr`.**
 - **2026-12-31 (user): Use the empty space on a PC.** Name and menu became a fixed column on the left, with the page beside it. Phones keep the stacked layout, which the user likes most there.
 - **2026-12-31 (user): Left-aligned, fashion-shop look (H&M, Zara):** very large name, menu stacked below it, then the containers. Replaces the centred page with a top bar. The one-line header on a container's page is our choice, for room.
 - **2026-12-31 (user): The list shows all figures in full**, with the image size. Fewer, greyer and rounded figures were tried and taken back.
@@ -53,7 +56,6 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31: Containers are matched by project name**, as Compose does. The folder path is only a warning, since other tools may see it under another path.
 - **2026-12-31 (user): An editor for compose files only**, with colours. In the approved plan an invalid file cannot be saved.
 - **2026-12-31: A missing `.env` or required variable is a warning.** Otherwise a compose file could not be saved before its `.env` exists.
-- **2026-12-31: Schema validator compiled at build time**, with our own autocomplete. Works under a strict content policy; the ready-made CodeMirror package has had no release since April 2025.
 - **2026-12-31: Saving replaces the file (temporary file, then rename).** Never a half-written file. The price: a container that mounts that single file sees the change only after a restart, and the UI says so.
 - **2026-12-31: The converter is in the backend**, so its output is checked by Compose. An unknown flag stops it, because guessing could give a wrong result.
 - **2026-12-31 (user): All machines in one list.** The home page shows every host's containers mixed together, with no difference between machines; pick one machine to see only that one. There is a machine picker where the search box was. Search and the All/Running/Stopped/Problems filter were removed: not needed.

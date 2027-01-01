@@ -21,45 +21,41 @@ browser --HTTP/WebSocket--> docky (one Go program, frontend embedded)
 | Part | Version (checked 2026-12-31) |
 |---|---|
 | Go | 1.27.x |
-| `github.com/moby/moby/client` | v0.6.4 (API 1.40 to 1.57, negotiated). Not `github.com/docker/docker`, which stopped at v28 |
+| Docker client | our own, `internal/engine`: plain HTTP to the Engine API, 1.40 to 1.51 negotiated. Only the calls Docky needs |
 | `github.com/coder/websocket` | v1.8.17 |
 | `go.yaml.in/yaml/v4` | v4.0.0 (`gopkg.in/yaml.v3` has had no release since 2022) |
-| `golang.org/x/crypto` | v0.62.0 (argon2) |
-| `github.com/fsnotify/fsnotify` | latest at build time (not checked) |
+| `golang.org/x/crypto`, `x/net`, `x/sys` | argon2, DNS messages for docky.local, file system calls |
+| `github.com/fsnotify/fsnotify` | v1.10.1 |
 | Compose binary | v5.8.1, pinned |
-| Svelte / Vite / vite-plugin-svelte | 5.64 / 8.4 / 7.4 |
-| CodeMirror | `codemirror` 6.0.2, `lang-yaml` 6.1.4, `lint` 6.9.8 |
+| esbuild (build time only) | 0.28. Plain JavaScript, no framework |
+| CodeMirror | 6, loaded when a file opens |
 | xterm.js | `@xterm/xterm` 6.0.0, `addon-fit` 0.11.0 |
-| ajv (build time only), `yaml` | 8.21, 2.9 |
 
 Routing uses the standard library `net/http` mux. No web framework, no database.
 
 ## 2. Repo layout
 
 ```
-cmd/docky/main.go        start-up, wiring, shutdown, `docky reset-login`
-internal/store/          /data/docky.json: load, atomic save, types
-internal/auth/           password hash, sessions, rate limit, middleware
-internal/engine/         one Docker client per host: list, inspect, events, actions, logs, exec, stats, images, df
-internal/stacks/         finds stack folders, watches them, reads services, matches containers
-internal/compose/        runs the compose binary: validate, build commands, parse progress
-internal/state/          the in-memory state, revisions, patches, subscribers
-internal/jobs/           job queue, stack locks, job logs
-internal/files/          file manager inside the docker folder
+cmd/docky/main.go        start-up, listeners, giving up port 80, shutdown, `docky reset-login`
+internal/store/          /data/docky.json: load, atomic save
+internal/auth/           password hash, sessions, rate limit
+internal/engine/         small Docker Engine API client, log stream reader
+internal/compose/        finds compose files, runs the compose binary, checks files, explains its messages
+internal/core/           everything that is alive: state and patches, hosts, stacks, jobs, stats, disk, updates
+internal/files/          file manager inside the docker folder, compose file history
 internal/convert/        docker run -> compose
 internal/explain/        failed starts and crashes in plain words
-internal/metrics/        stats polling and formulas
 internal/mdns/           answers for docky.local on the home network
-internal/web/            routes, JSON helpers, WebSockets, first page
-web/                     Svelte app (plain JavaScript): src/, public/, vite.config.js
-web/embed.go             go:embed of web/dist
-schema/compose-spec.json pinned compose-spec schema
-Dockerfile, compose.yml  image build; compose.yml builds from source for local use
+internal/web/            routes, login check, WebSockets, first page
+web/                     frontend: build.mjs (esbuild), index.html, src/, public/
+web/embed.go             go:embed of web/dist, so the web build comes before the Go build
+docs/                    pictures for the README
+tools/peak.mjs           makes web/src/peak.js, run by hand
+Dockerfile, compose.yml  image build; compose.yml builds from source
 .github/workflows/       release.yml
-testdata/stacks/         sample stacks for the tester
 ```
 
-Dependencies go one way: `web` -> `jobs`, `files`, `convert`, `metrics`, `state` -> `stacks`, `engine`, `compose` -> `store`.
+Dependencies go one way: `web` -> `core` -> `engine`, `compose`, `files`, `explain`, `store`.
 
 ### Environment
 
@@ -88,33 +84,31 @@ Everything else is set in the app.
 IDs: a host is `local` or 8 random hex characters; a container is its full Docker ID; a stack is its folder name. Times are RFC 3339 strings in UTC. Sizes are bytes. Unknown is `null`, never 0.
 
 ```ts
-State     { boot: string, rev: number, hosts: Host[], stacks: Stack[], containers: Container[],
-            jobs: Job[], settings: Settings, notices: Notice[], updates: Updates }
+State     { boot: string, rev: number,
+            hosts: {[id]: Host}, stacks: {[id]: Stack}, containers: {["host/id"]: Container}, jobs: {[id]: Job}, app: App }
 
-Host      { id, name, kind: "local"|"socket"|"tcp", address, tls: boolean,
-            state: "connecting"|"up"|"down", error: string|null,
-            engine: string|null, api: string|null, cpus: number|null, memTotal: number|null,
-            ip: string|null }   // what a click on a port copies, see section 16
+Host      { id, name, kind: "local"|"socket"|"tcp", address, tls, state: "connecting"|"up"|"down", error?,
+            engine?, cpus?, memTotal?, ip? }          // ip: what a click on a port copies, see section 16
 
-Stack     { id, dir, file, project, status: "running"|"partial"|"stopped"|"inactive"|"error",
-            services: Service[], problems: Problem[], protected: boolean }
+Stack     { id, file, project, broken?: boolean, services: Service[], problems?: Problem[], protected?,
+            undo?: { at, services, images, commands }, edited: number }   // edited goes up when a file in the folder changes
 
-Service   { name, image: string|null, build: boolean, profiles: string[], containers: string[] }
+Service   { name, image, build?, profiles?: string[], ports?: string[], network? }
 
-Container { host, id, name, image, imageId, imageSize: number|null,
+Container { host, id, name, image, imageId, imageSize?,
             state: "created"|"running"|"paused"|"restarting"|"removing"|"exited"|"dead",
-            health: "starting"|"healthy"|"unhealthy"|null, exitCode: number|null,
-            createdAt, startedAt: string|null,
-            ports: [{ ip, host: number|null, container: number, proto }],
-            networkMode, project: string|null, service: string|null, stack: string|null,
-            protected: boolean }
+            health?: "starting"|"healthy"|"unhealthy", exitCode?, createdAt?, startedAt?, finishedAt?,
+            ports?: [{ ip?, host, container, proto }], network?,
+            project?, service?, stack?, protected?, update?, undone?, kept? }
 
-Problem   { severity: "error"|"warning", message, path: string|null, line: number|null }
-Reason    { kind: string, title: string, fix: string|null, service: string|null, lines: string[] }   // section 10, Explaining failures
-Settings  { authEnabled: boolean, dockerDir: string, allowedHosts: string[], homeView: "stacks"|"containers", version: string }
+Problem   { severity: "error"|"warning", message, path?, line?, missing? }
+Reason    { kind, title, fix, lines }                 // section 10, Explaining failures
+App       { version, compose, dir, authEnabled, homeView: "stacks"|"containers", notices: Notice[],
+            checkedAt: string|null, checkFailed: number, address?, port80? }   // port80: the container that has port 80
 Notice    { id, severity: "warning"|"error", message }
-Updates   { checkedAt: string|null, containers: string[], failed: number }   // container IDs with a newer image; section 13
 ```
+
+A field marked `?` is left out when it is empty. The browser works out a stack's status from its containers.
 
 `boot` changes whenever Docky starts. `rev` goes up by one per patch.
 
@@ -177,14 +171,14 @@ A broken stack stays listed with the services from the quick parse or from conta
 | 502 | `docker_error` (Docker's own message), `host_down` |
 | 500 | `internal` |
 
-- `GET /` and every client route return the first page with `Cache-Control: no-store`. `/assets/*` has hashed names: `public, max-age=31536000, immutable`. Assets are stored pre-compressed (br and gzip).
+- `GET /` and every client route return the first page with `Cache-Control: no-store`. `/assets/*` has hashed names: `public, max-age=31536000, immutable`. Assets are stored gzipped, and only gzipped.
 - Headers on every page: `Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`. Inline styles are needed by CodeMirror and xterm. No inline script is needed.
 
 ### First page
 ```html
-<script type="application/json" id="docky">{"auth":{"state":"ok"},"state":{...State}}</script>
+<script type="application/json" id="docky">{"auth":"ok","state":{...State}}</script>
 ```
-`auth.state` is `setup`, `login` or `ok`. `state` is present only with `ok`. Go's JSON encoder escapes `<`, `>` and `&`; keep that on.
+`auth` is `setup`, `login` or `ok`. `state` is present only with `ok`. Go's JSON encoder escapes `<`, `>` and `&`; keep that on.
 
 ## 5. Login
 
@@ -203,7 +197,7 @@ Access to Docky equals root on the host, so this part has no shortcuts.
 ### `/data/docky.json` (mode 0600, written to a temporary file, then renamed)
 ```json
 { "version": 1,
-  "account": { "hash": "$argon2id$..." },
+  "password": "$argon2id$...",
   "sessions": [{ "hash": "hex", "expires": "..." }],
   "settings": { "authEnabled": true, "allowedHosts": [] },
   "hosts": [{ "id": "a1b2c3d4", "name": "nas", "kind": "tcp", "address": "tcp://192.0.2.10:2376", "tls": true }] }
@@ -303,25 +297,18 @@ Common: ping every 30 s, close if no answer in 10 s. The client reconnects after
 Server to client, JSON:
 ```ts
 { type: "state", state: State }                       // only when patches cannot bridge the gap
-{ type: "patch", rev, hosts?, stacks?, containers?, jobs?, settings?, notices?, updates?,
-  removed?: { hosts?: string[], stacks?: string[], containers?: string[], jobs?: string[] } }
-{ type: "stats", host, at, items: { [containerId]: [cpu, mem, memLimit, up, down] } }
-{ type: "joblog", job, item: number, lines: string[] }
+{ type: "patch", rev, hosts?, stacks?, containers?, jobs?, app?, removed?: { [kind]: string[] } }
+{ type: "stats", host, items: { [containerId]: [cpu, mem, down, up] } }
 ```
-Client to server:
-```ts
-{ type: "watch", stats: boolean, job: string|null }
-```
-- Patches carry whole objects (a whole `Container`), replaced by ID. `settings`, `notices` and `updates` are replaced entirely.
-- `boot` and `rev` come from the state in the page. The server keeps the last 256 patches; if `boot` matches and `rev` is in range it sends only those, otherwise `state`. A normal page load therefore gets the state once.
-- The client sends `stats: false` when the tab is hidden and `true` when visible. The default is `false`.
-- `watch.job` streams that job's log, starting with what exists so far.
-- A client that is more than 256 messages behind is disconnected and reconnects.
+Client to server: `{ "stats": boolean }`, false while the tab is hidden.
+- Patches carry whole objects, replaced by ID. `app` is replaced entirely. Job steps and output are part of `Job`.
+- `boot` and `rev` come from the state in the page. If `boot` matches and the patches since `rev` are still held the server sends only those, otherwise `state`. A normal page load therefore gets the state once.
+- A client that cannot keep up is disconnected and reconnects.
 
-### `GET /api/hosts/{h}/containers/{c}/logs/stream?tail=500`
+### `GET /api/hosts/{h}/containers/{c}/logs/stream?since=`
 ```ts
 { type: "lines", lines: LogLine[] }        // LogLine = [time, "o"|"e", text]
-{ type: "end", reason: "stopped"|"removed" }
+{ type: "end" }
 ```
 - Docker call: `stdout=1&stderr=1&timestamps=1&follow=1&tail=N`. Without a TTY the stream is split into frames with an 8-byte header; with a TTY it is raw and all lines are `"o"`.
 - Lines are batched for 50 ms or 500 lines. A line over 16 KB is cut, with a mark. A slow browser slows down the reading; lines are not dropped.
@@ -339,14 +326,14 @@ Client to server:
 - Not a sign of an error: the stream (many apps write everything to stderr), the word inside a sentence or file name (`0 errors found`, `error.log`), `error=null` or an empty value.
 - **Crash details stay together.** Lines after an error that are indented or start with `at `, `Caused by:`, `File "`, `goroutine ` or `...` belong to it, and so does the last line of a Python traceback. The group gets the level of its first line, is filtered and copied as one, and ends at the next line that has a level or a time of its own, or after 500 lines.
 
-### `GET /api/hosts/{h}/containers/{c}/shell?cols=&rows=&user=`
-- Binary messages are terminal bytes in both directions. Text messages are control: client `{type:"resize", cols, rows}`, server `{type:"exit", code}` or `{type:"error", message}`.
-- Exec: TTY, `Env: ["TERM=xterm-256color"]`, command `/bin/sh -c "command -v bash >/dev/null 2>&1 && exec bash; exec sh"`. No shell in the image gives a clear `error`.
+### `GET /api/hosts/{h}/containers/{c}/shell?cols=&rows=&sh=`
+- Binary messages are terminal bytes in both directions. Text messages are control: client `{cols, rows}`, server `{type:"exit", code}` or `{type:"error", message}`.
+- Exec: TTY, `Env: ["TERM=xterm-256color"]`, command `/bin/sh -c "command -v bash >/dev/null 2>&1 && exec bash; exec sh"`, or only `sh` with `sh=sh`. No shell in the image gives a clear `error`.
 - Docker has no call to end an exec. On disconnect Docky sends Ctrl-C and Ctrl-D and closes the stream, which ends an idle shell. A program that ignores both keeps running in the container.
 
 ## 8. Compose validation
 
-**In the editor (instant).** The compose-spec schema (draft 2020-12, 92 KB) is compiled at build time with ajv into a plain validator module. Compiling in the browser would need `eval`, which the content policy forbids. Tested: it compiles, and accepts and rejects correctly **(checked)**. The formats `duration`, `port`, `ports` and `expose` must be registered. The `yaml` package maps an error path to a line. The same schema feeds autocomplete and hover text through a small completion source of our own; `codemirror-json-schema` has had no release since April 2025. A compose file always opens in compose mode; there is no language choice.
+**In the editor.** Colours, and our own completion of keys and common values. No schema in the browser: the server's answer comes in well under a second, and it is the one that counts.
 
 **On the server (decides).** The unsaved text goes in on standard input, together with an override file if one exists **(checked)**:
 ```
@@ -382,12 +369,11 @@ The last two are not faults in the compose file; often the `.env` just has not b
 ## 10. Jobs
 
 ```ts
-Job     { id, action: "deploy"|"update"|"start"|"stop"|"restart"|"down",
-          state: "queued"|"running"|"done"|"failed"|"canceled",
-          createdAt, finishedAt: string|null, items: JobItem[] }
-JobItem { stack, services: string[], state: "queued"|"pulling"|"working"|"done"|"failed"|"canceled",
-          stage: "pull"|"up"|"stop"|"restart"|"down"|null, progress: { current, total, text } | null,
-          commands: string[], seconds: number|null, error: string|null, reason: Reason|null, log?: string[] }
+Job   { id, action: "start"|"stop"|"restart"|"down"|"update"|"deploy"|"undo",
+        state: "queued"|"running"|"done"|"failed"|"canceled", createdAt, finishedAt?, items: Item[] }
+Item  { stack, services: string[], state: "queued"|"pulling"|"working"|"done"|"failed"|"canceled",
+        step: string, p: number, rows?: {[service]: string},      // step in words, bar 0 to 1, status per row
+        commands: string[], seconds?, reason?: Reason, crash?: string, log: string[] }
 ```
 
 Empty `services` means the whole stack. All commands run in the stack folder.
@@ -415,6 +401,7 @@ Empty `services` means the whole stack. All commands run in the stack folder.
 - **At the same time.** One `deploy` or `update` job runs at a time; more wait in order. Other actions do not wait for it, so stopping one stack works while another pulls. Each stack has a lock: a second job on it waits. A direct container action on a locked stack gives 409 `busy`. An identical waiting job is returned instead of adding a second.
 - **Browser closed.** Jobs belong to the server and carry on. A page opened later finds them in the state and can watch the log.
 - **Docky restarts.** The running command dies with it and the queue is lost; containers stay as they were at that moment. Jobs are kept in memory only (last 20, log up to 1 MB per item).
+- **Staying up.** After a start the lock is released and Docky watches for about 8 s that the containers stay up. Stopping or restarting one yourself ends that watch.
 - **Cancel.** SIGINT to the process group, SIGKILL after 10 s, remaining items `canceled`.
 - **Progress.** Compose runs with `--progress json`, one object per line **(checked)**: `id`, `parent_id`, `status` (`Working`, `Done`, ...), `text`, `details`, `current`, `total`, `percent`. Sum `current` and `total` over the layers for the bar. Lines that are not JSON, and `{"error": true, "message"}`, go to the log. stdout and stderr are both read.
 - **Command shown.** `commands` holds the command as you would type it, with `cd <dir> &&` in front. The only difference from what runs is the added `--progress json`; the binary is called directly as `docker-compose`, which works without the docker CLI **(checked)**.
@@ -436,7 +423,7 @@ Empty `services` means the whole stack. All commands run in the stack folder.
 | exits, and `Permission denied` or `EACCES` is in its last lines | `permission` | The app may not write to `<path>`. Check who owns the folder, and `user:` |
 
 Not checked yet: too many downloads from Docker Hub (`toomanyrequests`), disk full (`no space left on device`), no connection to the registry.
-- **Keeps crashing.** A container that exits with an error by itself, or restarts 3 times in 5 minutes, gets the exit code in words (1 the app reported an error, 126 not allowed to run, 127 program not found, 137 killed, 139 crashed) and its last error group from the log, up to 20 lines.
+- **Crashes.** A container that stops again right after a start gets the exit code in words (1 the app reported an error, 126 not allowed to run, 127 program not found, 137 killed, 139 crashed) and its last error group from the log, up to 20 lines.
 - **`build:` services.** Compose 5 has no builder of its own and hands builds to buildx, which is not in the image (75 MB unpacked). If a selected service has `build:` and its image is missing, the item fails with that explanation and the command to run on the host. Not yet tested how Compose words this itself.
 - **Private registries.** Mount the host's `/root/.docker/config.json` read-only to the same path in Docky. Credential helpers do not work.
 
@@ -503,15 +490,14 @@ down  = same with rx_bytes
 Read only when the Disk page opens or is refreshed: `GET /system/df?verbose=1`. It can take many seconds on a large host; one request per host at a time, others share the answer. Since API 1.52 the fields are `ImageUsage`, `ContainerUsage`, `VolumeUsage` and `BuildCacheUsage` (each with `TotalCount`, `ActiveCount`, `TotalSize`, `Reclaimable`, `Items`); the old top-level lists are gone. The Go client converts older answers **(checked)**.
 
 ```ts
-Disk  { at, free: [{ label, path, total, free }] | null,
-        images: Usage, containers: Usage, volumes: Usage, buildCache: Usage,
-        imageItems: [{ id, refs: string[], size, unique: number|null, created, containers: number, dangling, stacks: string[] }],
-        containerItems: [{ id, name, size, state }], volumeItems: [{ name, size, inUse }] }
-Usage { count, active, size, reclaimable }
+Disk  { free: [{ path, total, free }]?, images: Usage, containers: Usage, volumes: Usage, buildCache: Usage, items... }
+Usage { count, size, reclaimable }
 ```
+The exact fields are in `internal/core/disk.go`.
+
 - **Unused** means no container uses the image, stopped ones included. `stacks` names inactive stacks whose compose file mentions it, so it is not deleted by surprise.
 - `unique` is `Size - SharedSize` (`null` when `SharedSize` is -1). Images share layers, so single sizes do not add up; the total is Docker's `Reclaimable`.
-- **Free space, local host only.** `statfs` on `/` inside the container gives the disk that holds Docker's data (overlay passes the call to its upper folder), and `statfs` on the docker folder gives that one. Shown once if they are the same disk. For other hosts `free` is `null`, because the Docker API does not report it. Not yet tested inside a container.
+- **Free space, local host only.** `statfs` on `/` inside the container gives the disk that holds Docker's data (overlay passes the call to its upper folder), and `statfs` on the docker folder gives that one. Shown once if they are the same disk. For other hosts `free` is `null`, because the Docker API does not report it. Tested inside a container.
 - **Clean-up** shows a list first. Ticked at the start: untagged images and build cache, but not images kept for an undo (section 10); those say "undo for sonarr", and deleting one warns that the undo goes with it. Listed but not ticked: unused tagged images, stopped containers. Volumes are shown with their size and never deleted, since they hold data.
 - Docky deletes exactly the items sent, by reference and without force, not with `prune`; something that came into use meanwhile fails safely and is reported. Build cache uses `POST /build/prune?all=true`. `freed` is the difference between `df` before and after.
 
@@ -522,7 +508,7 @@ Usage { count, active, size, reclaimable }
 - Skipped: images pinned by digest and images built locally. Private registries and errors count in `failed` and are never shown as up to date.
 - The newest digest per image is kept in `/data/docky.json`, so a restart does not lose the result. `containers` is worked out again when a container or image changes, so an updated app leaves the list at once.
 - The list page shows one small line of text, without a dot, beside the machine picker: "3 updates" (apps, a stack counts once, following the picker), "Up to date", or "Not checked yet". A click opens a menu with every app ticked, the time of the check and one button ("Update all 3", or "Update 2" after unticking), which starts one `update` job at once and shows its progress and report. Apps on other machines are listed but cannot be ticked, because their compose files are not here; neither can Docky's own stack or one with an invalid compose file. When `failed` is not 0 the list says how many could not be checked.
-- Not yet tested against real registries.
+- Tested against Docker Hub, ghcr.io, quay.io and gcr.io (`DOCKY_LIVE=1 go test -run Digest ./internal/core`).
 
 ## 14. Hosts
 
@@ -558,14 +544,14 @@ The Hosts page ends with a line "Agents, coming soon": a small helper on another
 
 ## 16. Frontend
 
-- Plain JavaScript and Svelte 5, one small store that applies patches, client routes through the History API: `/`, `/stack/{s}/files`, `/c/{h}/{c}/logs`, `/c/{h}/{c}/shell`, `/disk`, `/hosts`, `/settings`. New is a dialog.
+- Plain JavaScript modules bundled by esbuild. `store.js` holds the state and applies patches; each page is a module that draws HTML and updates what changed in place. Routes are in the hash: `#/`, `#/s/<stack>/<service>/<tab>`, `#/new`, `#/disk`, `#/hosts`, `#/settings`, `#/deploy` (progress and report of an update).
 - Top links: New, Disk, Hosts, Settings. Start, stop, restart and delete are on each stack and container in the list (buttons on the row when you point at it, and its menu). Where "Pull and recreate" (`deploy`) goes is an open question in PROGRESS.md.
 - Home lists the containers of every machine in one list sorted by name, without headings or marks for the machine. The app's own page says "on nas", and so does the question before deleting. One picker above the list ("All machines", or one machine) narrows it; the choice is kept in the browser. No search box and no All/Running/Stopped/Problems filter. A machine that does not answer is named at the end of the list with its error.
 - "Pull and recreate" needs a compose file, so it is for stacks on this machine only. Disk shows one machine at a time, with the same picker.
 - **A row's menu has no button.** It is a bubble of round icons that springs up above the pointer: after 0.2 s of holding the right mouse button (a right click alone does nothing; the menu key and Shift+F10 work too), or 0.38 s of holding on a touch screen. Slide onto an icon while holding, it grows, let go to choose; let go without sliding and it stays open to click or tap; slide away and let go to cancel. Only actions that can be used now are in it. Movement is `transform` and `opacity` only, and on touch the list does not scroll meanwhile. The hold is timed in our code, because iPhones send no `contextmenu`. Letting go after a hold, or the click that closes the bubble, does not open the row. A short vibration on open and on each icon on touch, where the browser has it (not on iPhones).
 - **Layout: everything starts at the left edge**, nothing is centred except dialogs. The header is the name "Docky" very large (60 to 108 px, following the window), the menu stacked under it in small capitals, then the page; it scrolls away with the page. Below 1100 px wide, a container's page keeps name and menu on one small line, because logs, shell and files need the height. **From 1100 px wide** name and menu stand still in a column on the left on every page, and the page starts beside them at the top and uses the rest of the width (up to 1500 px): Disk shows its four totals side by side, Settings has two columns. Login has the same large name, one password field with the focus in it from the start, and from 1000 px wide a snowy mountain in dither dots on the right. The dots are stored in the code (`peak.js`, about 7 KB packed), loaded only on this page after the form is there, and drawn once on a canvas. No image file, nothing runs afterwards, and narrow screens do not load it. No logo; the skull is only the favicon.
-- Look: `#242424`, Space Grotesk and Roboto Mono (self-hosted, latin only, preloaded), white accent, skull favicon from the portfolio. The approved mock-up decides the details.
-- Lazy chunks: editor (CodeMirror, yaml, validator), terminal (xterm). Load them on hover or focus of the tab, so opening feels instant.
+- Look: `#242424`, Space Grotesk and Roboto Mono (self-hosted, latin only, preloaded), white accent, skull favicon from the portfolio. 
+- Lazy chunks: editor (CodeMirror), terminal (xterm). Load them on hover or focus of the tab, so opening feels instant.
 - **Logs are live or paused, without a button.** They open at the end, live. Any move up (wheel, swipe, keys, scroll bar) or selecting text pauses at once, before the first pixel, and then nothing moves. Reaching the end again goes on live. A small round arrow in the corner jumps there; it shows only while paused and scrolling towards the end, and fades 1.4 s after. No counter. A finger resting on the lines holds them still. One eased motion (`scrollTop` in `requestAnimationFrame`, only while there is something to catch up) serves new lines and the way back; from far away only the last screen glides by. Lines removed or added at the top move the view by the same amount (`overflow-anchor` is off, Safari does not have it). A search while paused keeps the line at the top in place.
 - **The browser's right-click menu is off** on the whole site, for the mouse only: on Android the same event also starts selecting and pasting.
 - **A click on a port copies `address:port`**, in the list and on the container's page, without `http://`, and says so. The address is `Host.ip`: for this machine its Tailscale address if it has one (an interface address in 100.64.0.0/10, such as on `tailscale0`), else the address of the interface with the default route; for a TCP host the one it was added with. A port published on one certain address copies that address. The browser's clipboard needs https, so on plain http `execCommand('copy')` is used.
@@ -575,7 +561,7 @@ The Hosts page ends with a line "Agents, coming soon": a small helper on another
 - **On a PC no text box has the focus in the shell.** Windows' text cursor indicator draws a dot on any focused text box, also an invisible or off-screen one, and xterm.js focuses such a box. So with a mouse the terminal element takes the focus and passes keys and paste on; xterm's text box is used on touch screens, and when an accent key or an input method needs it.
 - The shell, the editor and the `docker run` box sit straight on the page like the logs: no border, no box, no own background. The xterm and CodeMirror themes use `#242424`.
 - **Start shows every step, where you clicked.** The row's status follows along: Looking up, Fetching 40 %, Unpacking, Creating, Starting; services whose turn has not come say Waiting. Under the row a box opens with the step in words ("Fetching web, 82 of 182 MB"), a bar, the command and Docker's own output, and Cancel. When it is up the box closes by itself after about 2 s. When it fails, or the container stops again at once, it stays open with the reason and the fix in plain words (section 10) above Docker's message, Try again, Open files or Open logs, and Close. The same box shows on the app's page. Start, "Create and start" and Start on the Files tab all use it; updates of several apps have their own page with the same steps.
-- Where the steps come from: a `start` job sends them over `joblog` and `JobItem.progress` (Compose's JSON progress, section 10). Download sizes are summed over the layers; lines about the same layer or container replace each other instead of piling up. Starting an existing container goes through the Docker API, which gives no steps, so there it is only Starting and the result.
+- Where the steps come from: a `start` job keeps them in its `Item`, which every patch carries (Compose's JSON progress, section 10). Download sizes are summed over the layers; lines about the same layer or container replace each other instead of piling up. Starting an existing container goes through the Docker API, which gives no steps, so there it is only Starting and the result.
 - Status marks: none for running or stopped. A yellow dot (stack partly running) or a red one (error, unhealthy, invalid file) sits after the name; a small spinner while something runs. Stopped and never-created rows are greyer as a whole. The status column always says it in words.
 - **Home view**, set in Settings and the same in every browser: `stacks` (default) groups containers under their stack; `containers` gives every container its own row, sorted by container name, without stack rows or "Collapse all". Services that have no container are not shown there. The Inactive group and the update line are the same in both.
 - **Inactive** stacks (status `inactive`: a folder with a compose file and no container) are not in the main list. They are in an "Inactive" group with a count at the end of the list, in a darker grey, with the machine's name where the status would be. The group is always closed when the page opens; it is not remembered. Starting one moves it to its place in the list at once and the page scrolls there; deleting its containers moves it back. **Stopped** ones have a container and stay in the list, grey, with "Stopped 3 w". A folder with an invalid file stays in the list, since it needs attention.
@@ -593,7 +579,7 @@ The Hosts page ends with a line "Agents, coming soon": a small helper on another
 - Every destructive action asks first and names what goes.
 - Works on a phone, by keyboard, and with `prefers-reduced-motion`.
 - **Phone** (up to 720 px wide): the same large name with the stacked menu, one line on a container's page; a container's actions are icons beside its name; everything you tap is about 40 px high, small links get an invisible larger area. The shell has a key bar: Esc, Tab, Ctrl (holds for the next key) and arrows. When the on-screen keyboard opens, the page shrinks to the space above it (`visualViewport`, needed for iPhones) and the parts above the tabs hide. Text boxes, the editor included, are 16 px on iPhones, or Safari zooms in. No sideways scroll at 320 px. On its side, the page scrolls so logs and shell stay usable.
-- Development: `vite` proxies `/api` (with `ws: true`) to `localhost:5005`. Keep the `Host` header unchanged (`changeOrigin: false`), or the origin check fails.
+- Development: `node web/build.mjs --watch` rebuilds on change; the files are embedded, so build the Go program again to see them.
 
 ## 17. Performance targets
 
@@ -624,14 +610,14 @@ Measured by the tester on the release image, amd64, 50 containers of which 30 ru
 ## 18. Build and release
 
 **Dockerfile**
-1. `node:24-alpine` on `$BUILDPLATFORM`: `npm ci`, `npm run build` (compiles the schema, writes br and gz files).
+1. `node:24-alpine` on `$BUILDPLATFORM`: `npm ci`, `node build.mjs` (bundles, hashed names, gzip).
 2. `golang:1.27-alpine` on `$BUILDPLATFORM`: `CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION"`.
 3. `alpine:3.25` on `$BUILDPLATFORM`: download `docker-compose-linux-x86_64` or `-aarch64` v5.8.1 from GitHub and check it against its `.sha256`.
 4. `alpine:3.25`: copy both binaries to `/usr/local/bin/`. `VOLUME /data`, `ENTRYPOINT ["docky"]`. No `RUN` here, so no emulation is needed for arm64.
 
 Runs as root: it needs the socket and must keep file owners.
 
-**Release** (`.github/workflows/release.yml`): on a `v*` tag. Permissions `contents: read`, `packages: write`. Steps: `actions/checkout@v7`, Go and frontend tests, `docker/setup-buildx-action@v4`, `docker/login-action@v4` to `ghcr.io` with `GITHUB_TOKEN`, `docker/metadata-action@v6` (tags `1.2.3`, `1.2`, `latest`), `docker/build-push-action@v7` with `platforms: linux/amd64,linux/arm64` and GitHub cache. After the first release the GHCR package must be set to public by hand, or nobody can pull it.
+**Release** (`.github/workflows/release.yml`): on a `v*` tag. Permissions `contents: write` (for the release), `packages: write`. Steps: `actions/checkout@v7`, web build, Go and frontend tests, `docker/setup-buildx-action@v4`, `docker/login-action@v4` to `ghcr.io` with `GITHUB_TOKEN`, `docker/metadata-action@v6` (tags `1.2.3`, `1.2`, `latest`), `docker/build-push-action@v7` with `platforms: linux/amd64,linux/arm64` and GitHub cache, and `softprops/action-gh-release@v3` with generated notes. The package on ghcr.io has to be public, or nobody can pull it.
 
 ## 19. Build order
 
