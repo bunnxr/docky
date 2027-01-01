@@ -57,13 +57,14 @@ func New(c *core.Core, st *store.Store, dist fs.FS) (http.Handler, error) {
 	m.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { send(w, 200, map[string]bool{"ok": true}) })
 	m.HandleFunc("POST /api/setup", s.setup)
 	m.HandleFunc("POST /api/login", s.login)
+	m.HandleFunc("GET /api/agent", s.attach)
 	s.routes(m)
 	m.HandleFunc("GET /", s.index)
 	cross := http.NewCrossOriginProtection()
 	cross.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		problem(w, 403, "cross_origin", "This request came from another site.", nil)
 	}))
-	return s.guard(cross.Handler(m)), nil
+	return s.guard(cross.Handler(s.forward(m))), nil
 }
 
 // credited tells if the pages still say who made Docky.
@@ -95,7 +96,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'")
-		if strings.HasPrefix(r.URL.Path, "/assets/") || r.URL.Path == "/favicon.svg" || r.URL.Path == "/api/health" {
+		if strings.HasPrefix(r.URL.Path, "/assets/") || r.URL.Path == "/favicon.svg" || r.URL.Path == "/api/health" || r.URL.Path == "/api/agent" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -164,6 +165,8 @@ func problem(w http.ResponseWriter, code int, name, msg string, details any) {
 	}
 	send(w, code, map[string]any{"error": map[string]any{"code": name, "message": msg, "details": details}})
 }
+
+var quiet = log.New(io.Discard, "", 0)
 
 var codes = map[string]int{"bad_request": 400, "bad_path": 400, "protected": 403, "not_found": 404, "changed_on_disk": 409, "exists": 409, "busy": 409, "in_use": 409,
 	"invalid_compose": 422, "convert_failed": 422, "docker_error": 502, "host_down": 502}

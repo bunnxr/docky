@@ -9,7 +9,7 @@ import { diff, diffHtml, when } from './format.js';
 
 export function mountFiles(pane, st) {
   if (!st.managed) {
-    pane.innerHTML = `<p class="empty">${st.host.local ? '<b>No compose file here.</b> This container was not made from a folder that Docky looks after.' : `<b>Files are on ${esc(st.host.name)}.</b> Docky edits compose files on this machine only.`} Logs, shell, metrics and images of this container work as usual.</p>`;
+    pane.innerHTML = `<p class="empty">${st.host.files ? '<b>No compose file here.</b> This container was not made from a folder that Docky looks after.' : `<b>Files are on ${esc(st.host.name)}.</b> Add an agent there to see and edit them here.`} Logs, shell, metrics and images of this container work as usual.</p>`;
     return null;
   }
   const at = `stacks/${q(st.id)}`, drafts = (st.drafts ??= new Map()), main = st.file; // path -> { text, hash, eol }
@@ -49,7 +49,7 @@ export function mountFiles(pane, st) {
     box.className = 'ed'; host.append(box);
     const made = await createEditor(box, {
       text: d?.text ?? f.content, kind: kindOf(p), label: p, onSave: () => save.click(),
-      check: isC(p) ? (text) => api('POST', 'validate', { name: st.id, path: p, content: text }).then((r) => r.problems) : null,
+      check: isC(p) ? (text) => api('POST', `validate?host=${st.host.id}`, { name: st.name, path: p, content: text }).then((r) => r.problems) : null,
       onChange: (text) => { if (n !== turn || !file) return; const had = drafts.has(p); if (text === file.content) drafts.delete(p); else drafts.set(p, { text, hash: drafts.get(p)?.hash ?? file.hash }); if (had !== drafts.has(p)) tree.draw(); state(); },
     });
     if (off || n !== turn) return made.destroy();

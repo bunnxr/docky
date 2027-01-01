@@ -145,13 +145,13 @@ export function toast(cmd, { work, action, bad } = {}) {
 
 // ---- dialog ----
 // Resolves with the form's data, or null when it is closed.
-export function ask({ title, body = '', cmd, ok = 'OK', danger, okDisabled, wide, onOpen, check, send }) {
+export function ask({ title, body = '', cmd, ok = 'OK', alone, danger, okDisabled, wide, onOpen, check, send }) {
   const d = document.createElement('dialog');
   if (wide) d.className = 'wide';
   d.innerHTML = `<form method="dialog"><h2>${title}</h2>${body}
     ${cmd ? `<pre class="cmd">${esc(cmd)}</pre>` : ''}
     <p class="err" role="alert" hidden></p>
-    <div class="end"><button type="button" class="btn" data-no>Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" ${okDisabled ? 'disabled' : ''} data-yes>${ok}</button></div></form>`;
+    <div class="end"><button type="button" class="btn" data-no ${alone ? 'hidden' : ''}>Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" ${okDisabled ? 'disabled' : ''} data-yes>${ok}</button></div></form>`;
   document.body.append(d);
   d.showModal();
   ($('input:not([type=checkbox]),textarea', d) ?? $(danger ? '[data-no]' : '[data-yes]', d)).focus();

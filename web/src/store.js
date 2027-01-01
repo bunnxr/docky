@@ -109,7 +109,7 @@ const clock = new Map(); // finished start boxes stay for a moment
 function build() {
   const hs = Object.values(raw.hosts).map((h) => {
     const old = hosts.find((x) => x.id === h.id) ?? { stacks: [] };
-    return Object.assign(old, { id: h.id, name: h.name, kind: h.kind, tls: h.tls, local: h.id === 'local', addr: h.address.replace(/^(tcp|unix):\/\//, ''), ip: h.ip, version: h.engine, cpus: h.cpus, ram: h.memTotal, online: h.state === 'up', waiting: h.state === 'connecting', error: h.error ?? 'Connecting', stacks: [] });
+    return Object.assign(old, { id: h.id, name: h.name, kind: h.kind, tls: h.tls, local: h.id === 'local', agent: h.kind === 'agent', files: h.id === 'local' || h.kind === 'agent', dir: h.id === 'local' ? raw.app.dir : h.dir ?? '', docky: h.version ?? '', note: h.note ?? '', addr: h.kind === 'agent' ? h.ip ?? '' : h.address.replace(/^(tcp|unix):\/\//, ''), ip: h.ip, version: h.engine, cpus: h.cpus, ram: h.memTotal, online: h.state === 'up', waiting: h.state === 'connecting', error: h.error ?? (h.kind === 'agent' ? 'Waiting for its agent' : 'Connecting'), stacks: [] });
   });
   hosts = hs.sort((a, b) => b.local - a.local || a.name.localeCompare(b.name));
   const live = new Set(), by = new Map();
@@ -119,10 +119,10 @@ function build() {
     if (!live.has(id)) { live.add(id); host.stacks.push(st); Object.assign(st, { host, name, services: [], managed: false, self: false, broken: null, problems: [], undo: null }); }
     return st;
   };
-  const local = hosts.find((h) => h.local);
   for (const s of Object.values(raw.stacks)) {
-    if (!local) break;
-    const st = stack(local, s.id, s.id), bad = s.problems?.find((p) => p.severity === 'error');
+    const [far, own] = s.id.includes('~') ? s.id.split('~') : ['local', s.id], host = hosts.find((h) => h.id === far); // an agent's stacks are called machine~name
+    if (!host) continue;
+    const st = stack(host, s.id, own), bad = s.problems?.find((p) => p.severity === 'error');
     Object.assign(st, { managed: true, file: s.file, self: !!s.protected, project: s.project, problems: s.problems ?? [], undo: s.undo ?? null, edited: s.edited, broken: s.broken ? { line: bad?.line, msg: bad?.message ?? 'It cannot be read' } : null });
     for (const v of s.services) service(st, v.name, { image: v.image, ports: (v.ports ?? []).map((p) => `${p}:`), optional: !!v.profiles?.length, net: v.network === 'host' ? 'host' : '' });
   }

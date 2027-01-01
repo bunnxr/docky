@@ -142,6 +142,7 @@ func (c *Core) build() State {
 	var self *Container
 	for _, h := range c.sortedHosts() {
 		s.Hosts[h.conf.ID] = h.view()
+		h.addFar(&s)
 		for id, v := range h.containers {
 			x := *v
 			x.Host = h.conf.ID
@@ -202,7 +203,7 @@ func (c *Core) build() State {
 	if ns == nil {
 		ns = []Notice{}
 	}
-	s.App = App{Version: c.version, Compose: c.composeVersion, Dir: c.Dir, Port: c.Port, AuthEnabled: data.Settings.AuthEnabled, HomeView: cmpOr(data.Settings.HomeView, "stacks"),
+	s.App = App{Version: c.version, Compose: c.composeVersion, Dir: c.Dir, Port: c.Port, Addresses: addresses(), AuthEnabled: data.Settings.AuthEnabled, HomeView: cmpOr(data.Settings.HomeView, "stacks"),
 		Notices: ns, CheckedAt: data.CheckedAt, CheckFailed: data.Failed}
 	return s
 }
@@ -368,6 +369,7 @@ func (c *Core) push(s *Sub, b []byte) {
 	default:
 		delete(c.subs, s)
 		close(s.C)
+		c.askAgents()
 	}
 }
 
@@ -398,6 +400,7 @@ func (c *Core) Unsubscribe(s *Sub) {
 	if c.subs[s] {
 		delete(c.subs, s)
 		close(s.C)
+		c.askAgents()
 	}
 }
 
@@ -405,6 +408,7 @@ func (c *Core) Unsubscribe(s *Sub) {
 func (c *Core) Watch(s *Sub, on bool) {
 	c.mu.Lock()
 	s.stats = on
+	c.askAgents()
 	c.mu.Unlock()
 	if on {
 		select {
@@ -419,15 +423,23 @@ func (c *Core) Watch(s *Sub, on bool) {
 var (
 	ipMu sync.Mutex
 	ipAt time.Time
-	ipIs string
+	ipIs []string
 )
 
 var bridged bool // Docky is on a Docker network, not the server's own
 
 // localIP is the address other devices reach this machine at: Tailscale's if there is one.
 func localIP() string {
+	if l := addresses(); len(l) > 0 {
+		return l[len(l)-1]
+	}
+	return ""
+}
+
+// addresses gives the one in the local network and then Tailscale's.
+func addresses() []string {
 	if bridged {
-		return "" // not known from in here; the browser uses the address it opened Docky with
+		return []string{} // not known from in here; the browser uses the address it opened Docky with
 	}
 	ipMu.Lock()
 	defer ipMu.Unlock()
@@ -437,7 +449,13 @@ func localIP() string {
 	return ipIs
 }
 
-func readIP() string {
+func readIP() []string {
+	out := []string{}
+	// no packet is sent; the system only picks the interface of the default route
+	if u, err := net.Dial("udp4", "192.0.2.1:9"); err == nil {
+		out = append(out, u.LocalAddr().(*net.UDPAddr).IP.String())
+		u.Close()
+	}
 	ifs, _ := net.Interfaces()
 	for _, i := range ifs {
 		if i.Flags&net.FlagUp == 0 {
@@ -447,18 +465,15 @@ func readIP() string {
 		for _, a := range as {
 			if n, ok := a.(*net.IPNet); ok {
 				if v := n.IP.To4(); v != nil && v[0] == 100 && v[1]&0xc0 == 64 {
-					return v.String()
+					if !slices.Contains(out, v.String()) {
+						out = append(out, v.String())
+					}
+					return out
 				}
 			}
 		}
 	}
-	// no packet is sent; the system only picks the interface of the default route
-	u, err := net.Dial("udp4", "192.0.2.1:9")
-	if err != nil {
-		return ""
-	}
-	defer u.Close()
-	return u.LocalAddr().(*net.UDPAddr).IP.String()
+	return out
 }
 
 // findSelf finds the container Docky runs in.

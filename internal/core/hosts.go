@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bunnxr/docky/internal/agent"
 	"github.com/bunnxr/docky/internal/engine"
 	"github.com/bunnxr/docky/internal/store"
 )
@@ -25,8 +26,14 @@ import (
 type host struct {
 	n      int
 	conf   store.Host
-	client *engine.Client
+	client *engine.Client // not for an agent
+	ctx    context.Context
 	cancel context.CancelFunc
+
+	// only for an agent
+	wire *wire
+	far  State
+	ip   string
 
 	state, err, engine, engineID string
 	cpus                         int
@@ -38,8 +45,10 @@ type host struct {
 
 func (h *host) view() Host {
 	v := Host{ID: h.conf.ID, Name: h.conf.Name, Kind: h.conf.Kind, Address: h.conf.Address, TLS: h.conf.TLS,
-		State: h.state, Error: h.err, Engine: h.engine, CPUs: h.cpus, MemTotal: h.mem}
+		State: h.state, Error: h.err, Engine: h.engine, CPUs: h.cpus, MemTotal: h.mem, EngineID: h.engineID}
 	switch {
+	case h.conf.Kind == "agent":
+		v.IP, v.Dir, v.Version, v.Note = h.ip, h.far.App.Dir, h.far.App.Version, h.note()
 	case h.conf.Kind == "tcp":
 		if u, err := url.Parse(h.conf.Address); err == nil {
 			v.IP = u.Hostname()
@@ -66,9 +75,13 @@ func (c *Core) addHost(conf store.Host) {
 	if conf.TLS {
 		t = c.tlsFiles(conf.ID)
 	}
-	cl, err := engine.New(conf.Address, t)
+	var cl *engine.Client
+	var err error
+	if conf.Kind != "agent" { // an agent calls by itself, see Attach
+		cl, err = engine.New(conf.Address, t)
+	}
 	ctx, cancel := context.WithCancel(c.ctx)
-	h.client, h.cancel = cl, cancel
+	h.client, h.ctx, h.cancel = cl, ctx, cancel
 	c.mu.Lock()
 	hostN++
 	h.n = hostN
@@ -82,7 +95,7 @@ func (c *Core) addHost(conf store.Host) {
 	}
 	c.changed()
 	c.mu.Unlock()
-	if err == nil {
+	if cl != nil {
 		go c.follow(ctx, h)
 	}
 }
@@ -389,6 +402,10 @@ func (c *Core) conf(id string, in HostInput) (store.Host, *engine.TLS, error) {
 	h := store.Host{ID: id, Name: strings.TrimSpace(in.Name), Kind: in.Kind}
 	a := strings.TrimSpace(in.Address)
 	switch in.Kind {
+	case "agent":
+		if h.Key = c.agentKey(id); h.Key == "" {
+			h.Key = agent.NewKey()
+		}
 	case "tcp":
 		a = strings.TrimPrefix(a, "tcp://")
 		if !tcpAddr.MatchString(a) {
@@ -402,7 +419,7 @@ func (c *Core) conf(id string, in HostInput) (store.Host, *engine.TLS, error) {
 		}
 		h.Address = "unix://" + a
 	default:
-		return h, nil, fail("bad_request", "Choose TCP or socket.")
+		return h, nil, fail("bad_request", "Choose agent, TCP or socket.")
 	}
 	if !h.TLS {
 		return h, nil, nil
@@ -435,6 +452,9 @@ func (c *Core) try(h store.Host, t *engine.TLS) (string, string, error) {
 
 // TestHost tries to connect without saving anything.
 func (c *Core) TestHost(id string, in HostInput) (string, error) {
+	if in.Kind == "agent" {
+		return "", fail("bad_request", "An agent connects by itself.")
+	}
 	h, t, err := c.conf(id, in)
 	if err != nil {
 		return "", err
@@ -470,7 +490,8 @@ func (c *Core) SaveHost(id string, in HostInput) (string, error) {
 		return "", fail("bad_request", "Give it a name.")
 	}
 	c.mu.Lock()
-	_, known := c.hosts[id]
+	old, known := c.hosts[id]
+	known = known && (old.conf.Kind == "agent") == (in.Kind == "agent")
 	for _, o := range c.hosts {
 		if o.conf.ID != id && strings.EqualFold(o.conf.Name, h.Name) {
 			c.mu.Unlock()
@@ -482,12 +503,14 @@ func (c *Core) SaveHost(id string, in HostInput) (string, error) {
 		return "", fail("not_found", "This host is not in the list.")
 	}
 	// a host that does not answer may still be added, but not the same engine twice
-	if _, err := engine.New(h.Address, t); err != nil {
-		return "", fail("bad_request", "%s", err.Error())
-	}
-	if _, eid, err := c.try(h, t); err == nil {
-		if err := c.sameEngine(id, eid); err != nil {
-			return "", err
+	if h.Kind != "agent" {
+		if _, err := engine.New(h.Address, t); err != nil {
+			return "", fail("bad_request", "%s", err.Error())
+		}
+		if _, eid, err := c.try(h, t); err == nil {
+			if err := c.sameEngine(id, eid); err != nil {
+				return "", err
+			}
 		}
 	}
 	if id == "" {
@@ -521,7 +544,14 @@ func (c *Core) SaveHost(id string, in HostInput) (string, error) {
 		}
 		d.Hosts = next
 	})
-	if err == nil {
+	switch {
+	case err != nil:
+	case known && h.Kind == "agent": // only its name, it stays connected
+		c.mu.Lock()
+		old.conf = h
+		c.changed()
+		c.mu.Unlock()
+	default:
 		c.addHost(h)
 	}
 	return h.ID, err
@@ -558,7 +588,7 @@ func (c *Core) Client(id string) (*engine.Client, error) {
 	if h == nil {
 		return nil, fail("not_found", "This host is not in the list.")
 	}
-	if h.state != "up" {
+	if h.state != "up" || h.client == nil {
 		return nil, fail("host_down", "%s is not answering. %s", h.conf.Name, h.err)
 	}
 	return h.client, nil

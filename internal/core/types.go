@@ -35,6 +35,11 @@ type Host struct {
 	CPUs     int    `json:"cpus,omitempty"`
 	MemTotal int64  `json:"memTotal,omitempty"`
 	IP       string `json:"ip,omitempty"`
+	EngineID string `json:"engineId,omitempty"`
+	// only for an agent
+	Dir     string `json:"dir,omitempty"`
+	Version string `json:"version,omitempty"` // of Docky there
+	Note    string `json:"note,omitempty"`    // what is wrong there
 }
 
 type Service struct {
@@ -117,6 +122,7 @@ type App struct {
 	Compose     string     `json:"compose"`
 	Dir         string     `json:"dir"`
 	Port        string     `json:"port"`
+	Addresses   []string   `json:"addresses"` // where other machines reach this one
 	AuthEnabled bool       `json:"authEnabled"`
 	HomeView    string     `json:"homeView"`
 	Notices     []Notice   `json:"notices"`

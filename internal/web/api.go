@@ -95,28 +95,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	})
 
 	// jobs
-	m.HandleFunc("POST /api/jobs", func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Action string
-			Items  []struct {
-				Stack    string
-				Services []string
-			}
-		}
-		if !read(w, r, &in) {
-			return
-		}
-		var l []core.Item
-		for _, x := range in.Items {
-			l = append(l, core.Item{Stack: x.Stack, Services: x.Services})
-		}
-		j, err := c.AddJob(in.Action, l)
-		if err != nil {
-			refuse(w, err)
-			return
-		}
-		send(w, 202, j)
-	})
+	m.HandleFunc("POST /api/jobs", s.jobs)
 	m.HandleFunc("POST /api/jobs/{id}/cancel", func(w http.ResponseWriter, r *http.Request) { done(w, c.Cancel(r.PathValue("id"))) })
 
 	// files
@@ -228,7 +207,7 @@ func (s *Server) routes(m *http.ServeMux) {
 		send(w, 200, map[string]string{"content": t})
 	}))
 
-	m.HandleFunc("POST /api/updates/check", func(w http.ResponseWriter, r *http.Request) { c.CheckUpdates(away(r)); send(w, 204, nil) })
+	m.HandleFunc("POST /api/updates/check", s.checkUpdates)
 
 	// disk
 	m.HandleFunc("GET /api/hosts/{h}/disk", func(w http.ResponseWriter, r *http.Request) {
@@ -282,6 +261,14 @@ func (s *Server) routes(m *http.ServeMux) {
 		send(w, 200, map[string]string{"id": id})
 	}
 	m.HandleFunc("POST /api/hosts", save)
+	m.HandleFunc("GET /api/hosts/{h}/agent", func(w http.ResponseWriter, r *http.Request) {
+		k, err := c.AgentKey(r.PathValue("h"))
+		if err != nil {
+			refuse(w, err)
+			return
+		}
+		send(w, 200, map[string]string{"key": k})
+	})
 	m.HandleFunc("PUT /api/hosts/{h}", save)
 	m.HandleFunc("DELETE /api/hosts/{h}", func(w http.ResponseWriter, r *http.Request) { done(w, c.RemoveHost(r.PathValue("h"))) })
 }

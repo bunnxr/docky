@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
@@ -16,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/bunnxr/docky/internal/agent"
 	"github.com/bunnxr/docky/internal/core"
 	"github.com/bunnxr/docky/internal/leftover"
 	"github.com/bunnxr/docky/internal/store"
@@ -48,11 +50,16 @@ func main() {
 				log.Fatal(err)
 			}
 			return
+		case "agent":
+			if err := runAgent(data); err != nil {
+				log.Fatal(err)
+			}
+			return
 		case "version":
 			fmt.Println(version)
 			return
 		}
-		log.Fatal("Unknown command. There are: reset-login, version")
+		log.Fatal("Unknown command. There are: agent, reset-login, version")
 	}
 	if err := run(data); err != nil {
 		log.Fatal(err)
@@ -62,11 +69,7 @@ func main() {
 func run(data string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	st, err := store.Open(data)
-	if err != nil {
-		return err
-	}
-	c, err := core.New(ctx, st, strings.TrimSuffix(env("DOCKY_DIR", "/docker"), "/"), version)
+	c, st, err := open(ctx, data)
 	if err != nil {
 		return err
 	}
@@ -95,6 +98,34 @@ func run(data string) error {
 	end, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	srv.Shutdown(end)
+	return nil
+}
+
+func open(ctx context.Context, data string) (*core.Core, *store.Store, error) {
+	st, err := store.Open(data)
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := core.New(ctx, st, strings.TrimSuffix(env("DOCKY_DIR", "/docker"), "/"), version)
+	return c, st, err
+}
+
+// runAgent looks after this machine for a Docky on another one. It opens no port.
+func runAgent(data string) error {
+	id, key, ok := strings.Cut(strings.TrimSpace(env("DOCKY_KEY", "")), ".")
+	mains := strings.FieldsFunc(env("DOCKY_MAIN", ""), func(r rune) bool { return r == ',' || r == ' ' })
+	if !ok || len(mains) == 0 {
+		return errors.New("an agent needs DOCKY_MAIN, the address of your main Docky, and DOCKY_KEY. Docky shows both under Hosts, Add host")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	c, st, err := open(ctx, data)
+	if err != nil {
+		return err
+	}
+	log.Printf("Docky agent %s", version)
+	c.Start()
+	agent.Run(ctx, mains, id, key, web.NewAgent(c, st))
 	return nil
 }
 

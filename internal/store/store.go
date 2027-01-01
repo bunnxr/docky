@@ -21,9 +21,10 @@ type Session struct {
 type Host struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
-	Kind    string `json:"kind"` // "socket" or "tcp"
+	Kind    string `json:"kind"` // "socket", "tcp" or "agent"
 	Address string `json:"address"`
 	TLS     bool   `json:"tls"`
+	Key     string `json:"key,omitempty"` // shared with the agent
 }
 
 type Settings struct {

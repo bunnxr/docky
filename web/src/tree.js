@@ -80,6 +80,7 @@ export function mountTree(pane, st, e) {
   };
   // Does the steps one after another and keeps what undoes those that worked
   const run = (steps, say, kind = 'do') => (queue = queue.then(async () => {
+    if (kind !== 'do') { const u = (kind === 'undo' ? undos : redos).pop(); if (!u) return; ({ steps, say } = u); } // only now, what runs before it may still add one
     const back = []; let fault = null;
     goTo = null;
     for (const s of steps) { try { back.unshift(...await does[s.do](s)); } catch (x) { fault = x; break; } }
@@ -93,8 +94,8 @@ export function mountTree(pane, st, e) {
     else if (back.length) toast(kind === 'do' ? say : `${kind === 'undo' ? 'Undone' : 'Done again'}: ${say}`, kind === 'do' ? { action: ['Undo', () => { if (undos.at(-1) === last) undo(); }] } : {});
     return !fault;
   }).catch(bad));
-  const undo = () => { const u = undos.pop(); if (u) run(u.steps, u.say, 'undo'); };
-  const redo = () => { const u = redos.pop(); if (u) run(u.steps, u.say, 'redo'); };
+  const undo = () => run(null, '', 'undo');
+  const redo = () => run(null, '', 'redo');
   const some = (l) => (l.length === 1 ? base(l[0]) : `${l.length} items`);
 
   // What to do with names that are taken: 'replace', 'both', or null to leave it
@@ -229,7 +230,7 @@ export function mountTree(pane, st, e) {
   });
   const free = (x) => !x?.closest?.('.edit, input, textarea, dialog, .cm-editor, .pop');
   document.addEventListener('keydown', (k) => {
-    if (!free(k.target) || $('dialog')) return;
+    if (!free(k.target) || $('dialog:not(.out)')) return;
     const mod = k.ctrlKey || k.metaKey, c = k.key.toLowerCase(), r = k.target.closest?.('.tr');
     if (mod && !k.altKey && (c === 'z' || c === 'y')) { k.preventDefault(); return c === 'y' || k.shiftKey ? redo() : undo(); }
     if (k.key === 'Escape' && clip) { clip = st.clip = null; return draw(); }

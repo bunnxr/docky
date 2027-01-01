@@ -1,15 +1,15 @@
 // Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // What a stack or a container is doing, and everything that can be done to it
 import { $, $$, esc, icon, spin, toast, ask, pop, closePop, bubble, mb, rate, pct, calm } from './ui.js';
-import { api, q, app, busy, takeJob, finished, dismiss, findStack, figure, hosts } from './store.js';
+import { api, q, busy, takeJob, finished, dismiss, findStack, figure, hosts } from './store.js';
 import { ago, when } from './format.js';
 import { go, redraw } from './app.js';
 
-export const dir = (st) => `${app().dir}/${st.name}`;
+export const dir = (st) => `${st.host.dir}/${st.name}`;
 export const isUp = (v) => v.up;
 export const canStop = (v) => v.alive;
 export const cname = (st, v) => v.cname ?? `${st.project ?? st.name}-${v.name}-1`;
-const D = ({ host: h }) => (h.kind === 'local' ? 'docker' : `docker -H ${h.kind === 'tcp' ? 'tcp' : 'unix'}://${h.addr}`);
+const D = ({ host: h }) => (h.files ? 'docker' : `docker -H ${h.kind === 'tcp' ? 'tcp' : 'unix'}://${h.addr}`);
 const inDir = (st) => `cd ${dir(st)} && docker compose`;
 export const link = (st, v, tab) => `#/s/${q(st.id)}/${q(v.name)}/${tab}`;
 
@@ -89,7 +89,7 @@ const arm = (id) => { clearTimeout(quiet); armed = id; if (id) quiet = setTimeou
 export function deleteFolder(st) {
   if (armed !== st.id) return arm(st.id);
   arm(null);
-  return toast(`rm -r ${dir(st)}`, { work: api('DELETE', `stacks/${q(st.id)}`, { confirm: st.id }) });
+  return toast(`rm -r ${dir(st)}`, { work: api('DELETE', `stacks/${q(st.id)}`, { confirm: st.name }) });
 }
 
 // ---- copying ----
@@ -184,10 +184,10 @@ export function paintLive() {
 }
 // The choice of machines, shared by the list and the Disk page
 export const hostBtn = (id) => { const h = hosts.find((x) => x.id === id); return `<button class="hostbtn" aria-haspopup="menu" aria-expanded="false" aria-label="Machine: ${h ? esc(h.name) : 'all'}">${h ? `<i class="dot ${h.online ? 'running' : 'error'}"></i>` : ''}<span>${h ? esc(h.name) : 'All machines'}</span>${icon('down')}</button>`; };
-export function hostMenu(btn, cur, all, pick) {
+export function hostMenu(btn, cur, all, pick, list = hosts) {
   pop(btn, (el) => {
     el.setAttribute('role', 'menu');
-    for (const h of [...(all ? [{ id: 'all', name: 'All machines' }] : []), ...hosts]) {
+    for (const h of [...(all ? [{ id: 'all', name: 'All machines' }] : []), ...list]) {
       const b = document.createElement('button');
       b.className = 'item';
       b.setAttribute('role', 'menuitemradio');

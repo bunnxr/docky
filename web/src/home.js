@@ -15,14 +15,14 @@ const stacks = () => shown().flatMap((h) => h.stacks);
 const updatesOf = (st) => st.services.filter((v) => v.update && v.cid);
 const withUpdates = () => stacks().filter((st) => st.host.online && updatesOf(st).length).sort((a, b) => a.name.localeCompare(b.name));
 const updBtn = () => { const n = withUpdates().length; return `<button class="upd" data-upd aria-haspopup="menu" aria-expanded="false" ${n ? '' : 'data-none'}>${n ? `${n} update${n > 1 ? 's' : ''}` : app().checkedAt ? 'Up to date' : 'Not checked yet'}</button>`; };
-// Everything is ticked, so one click updates all of it. Other machines have no compose file here, and Docky cannot replace itself.
+// Everything is ticked, so one click updates all of it. A machine without an agent has no compose files here, and Docky cannot replace itself.
 function updMenu(btn) {
   const apps = withUpdates(), can = (st) => st.managed && !st.self && !st.broken, undone = (st) => updatesOf(st).every((v) => v.undone), failed = app().checkFailed;
   pop(btn, (el) => {
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', 'Updates');
     el.innerHTML = apps.map((st, i) => {
-      const note = st.self ? 'update it on the server' : st.broken ? 'compose file invalid' : !st.host.local ? `update it on ${st.host.name}` : !can(st) ? 'no compose file here' : undone(st) ? 'undone' : st.services.length > 1 ? updatesOf(st).map((v) => v.name).join(', ') : '';
+      const note = st.self ? 'update it on the server' : st.broken ? 'compose file invalid' : !st.host.files ? `update it on ${st.host.name}` : !can(st) ? 'no compose file here' : undone(st) ? 'undone' : st.services.length > 1 ? updatesOf(st).map((v) => v.name).join(', ') : '';
       return `<label class="uprow"><input type="checkbox" value="${i}" ${!can(st) ? 'disabled' : undone(st) ? '' : 'checked'}><span>${esc(st.name)}</span><em>${esc(note)}</em></label>`;
     }).join('') + `<div class="upfoot"><span class="when">${app().checkedAt ? `Checked ${when(app().checkedAt).replace(/^[TY]/, (c) => c.toLowerCase())}` : 'Docky checks once a day, at night.'}${failed ? `<br>${failed} could not be checked` : ''}<button class="link now" data-now>Check now</button></span>${apps.some(can) ? '<button class="btn primary sm" data-go></button>' : ''}</div>`;
     const now = $('[data-now]', el);
@@ -84,7 +84,7 @@ export function home() {
   const line = (st, v, sub, name = sub ? v.name : st.name) => {
     const key = esc(`${st.id}/${v.name}`), s = dotState(v, st);
     if (st.broken && !v.cid) return `<div class="row" role="row" data-k="${key}" data-s="error"><a class="name" role="cell" tabindex="0" role="link" data-to="${esc(link(st, v, 'files'))}"><span>${esc(name)}</span>${flag('error')}</a>${armed === st.id && !sub ? sure(st, key) : `<span class="c st err" role="cell">Compose file invalid</span><span class="why" role="cell">${st.broken.line ? `Line ${st.broken.line}: ` : ''}${esc(st.broken.msg)} <a tabindex="0" role="link" data-to="${esc(link(st, v, 'files'))}">Fix it</a></span>`}${buttons(st, v, key)}</div>`;
-    return `<div class="row ${sub ? 'sub' : ''} ${inactive(st) ? 'idle' : ''}" role="row" data-k="${key}" data-s="${s}"><a class="name" role="cell" tabindex="0" role="link" data-to="${esc(link(st, v, v.cid || !st.managed ? 'logs' : 'files'))}"><span>${esc(name)}</span>${mark(st, s, sub)}${st.self ? '<em>this app</em>' : ''}</a>${armed === st.id && !sub ? sure(st, key) : `<span class="c st ${v.bad && !v.busy ? 'err' : ''}" role="cell">${inactive(st) ? (sub ? '' : esc(st.host.name)) : esc(status(v, st))}</span>${metrics(v, key)}<span class="c ports" role="cell">${ports(v, st)}</span>`}${buttons(st, v, key)}</div>`;
+    return `<div class="row ${sub ? 'sub' : ''} ${inactive(st) ? 'idle' : ''}" role="row" data-k="${key}" data-s="${s}"><a class="name" role="cell" tabindex="0" role="link" data-to="${esc(link(st, v, v.cid || !st.managed ? 'logs' : 'files'))}"><span>${esc(name)}</span>${mark(st, s, sub)}${st.self ? `<em>${st.host.local ? 'this app' : 'its agent'}</em>` : ''}</a>${armed === st.id && !sub ? sure(st, key) : `<span class="c st ${v.bad && !v.busy ? 'err' : ''}" role="cell">${inactive(st) ? (sub ? '' : esc(st.host.name)) : esc(status(v, st))}</span>${metrics(v, key)}<span class="c ports" role="cell">${ports(v, st)}</span>`}${buttons(st, v, key)}</div>`;
   };
   const group = (st) => {
     const vs = st.services, box = st.run ? runBox(st) : '', id = esc(st.id);
@@ -94,7 +94,7 @@ export function home() {
     const s = busy ? 'busy' : st.broken || vs.some((v) => v.bad) ? 'error' : up ? 'running' : vs.every((v) => !v.cid) ? 'none' : 'stopped';
     const agg = shut && up ? ['cpu', 'ram', 'img', 'down', 'up'].map((m) => (m === 'img' ? `<span class="c n img">${mb(vs.reduce((a, v) => a + v.size, 0))}</span>` : `<span class="c n" data-m="${m}" data-sum="${id}"></span>`)).join('') : '<span class="gap"></span>';
     const word = busy ? esc(vs.find((v) => v.busy && v.busy !== 'Waiting')?.busy ?? 'Waiting') : st.broken && !up ? 'Compose file invalid' : up >= need.length && up ? `${up} running` : up ? `${up} of ${need.length} running` : inactive(st) ? esc(st.host.name) : vs.every((v) => !v.cid) ? 'Not created' : 'Stopped';
-    return `<div class="row head ${inactive(st) ? 'idle' : ''}" role="row" data-k="${id}" data-s="${s}"><button class="name" role="cell" data-fold="${id}" aria-expanded="${!shut}"><span>${esc(st.name)}</span>${mark(st, s)}${st.self ? '<em>this app</em>' : ''}${icon('chev')}</button>${armed === st.id ? sure(st, id) : `<span class="c st ${st.broken && !busy ? 'err' : ''}" role="cell">${word}</span>${agg}${shut && up ? '<span></span>' : ''}`}${buttons(st, null, id)}</div>${shut ? '' : vs.map((v) => line(st, v, true) + (st.run?.only === v.name ? box : '')).join('')}${shut || !st.run?.only ? box : ''}`;
+    return `<div class="row head ${inactive(st) ? 'idle' : ''}" role="row" data-k="${id}" data-s="${s}"><button class="name" role="cell" data-fold="${id}" aria-expanded="${!shut}"><span>${esc(st.name)}</span>${mark(st, s)}${st.self ? `<em>${st.host.local ? 'this app' : 'its agent'}</em>` : ''}${icon('chev')}</button>${armed === st.id ? sure(st, id) : `<span class="c st ${st.broken && !busy ? 'err' : ''}" role="cell">${word}</span>${agg}${shut && up ? '<span></span>' : ''}`}${buttons(st, null, id)}</div>${shut ? '' : vs.map((v) => line(st, v, true) + (st.run?.only === v.name ? box : '')).join('')}${shut || !st.run?.only ? box : ''}`;
   };
   // Every container on its own row, by container name. The output box goes under the row it belongs to.
   const flat = (sts) => sts.flatMap((st) => {
@@ -113,10 +113,10 @@ export function home() {
     all.onclick = () => { multi.forEach((x) => fold(x.id, !allShut)); redraw(); };
     const hs = shown();
     // One list, whatever machine a container is on. Machines that do not answer are named at the end.
-    const mine = stacks().filter((st) => st.host.online || st.managed).sort((a, b) => a.name.localeCompare(b.name));
+    const mine = stacks().filter((st) => st.host.online || st.host.local).sort((a, b) => a.name.localeCompare(b.name));
     const idle = mine.filter(inactive), on = mine.filter((st) => !inactive(st)), off = hs.filter((h) => !h.online);
     const more = idle.length ? `<div class="row inact" role="row" data-k="inactive" data-s="none"><button class="name" role="cell" data-idle aria-expanded="${open}"><span>Inactive</span><em>${idle.length}</em>${icon('chev')}</button></div>${open ? idle.map(group).join('') : ''}` : '';
-    const down = off.map((h) => (hs.length > 1 || h.waiting ? `<div class="mach" role="row" data-k="m ${esc(h.id)}"><b role="cell">${esc(h.name)}</b><span class="${h.waiting ? '' : 'err'}" role="cell">${h.waiting ? 'Connecting' : esc(h.error)}</span></div>` : `<p class="empty" data-k="e ${esc(h.id)}"><b>${esc(h.name)} is not answering.</b> ${esc(h.error)}. <a tabindex="0" role="link" data-to="#/hosts">Open Hosts</a></p>`)).join('');
+    const down = off.map((h) => (hs.length > 1 || h.waiting ? `<div class="mach" role="row" data-k="m ${esc(h.id)}"><b role="cell">${esc(h.name)}</b><span class="${h.waiting ? '' : 'err'}" role="cell">${esc(h.error)}</span></div>` : `<p class="empty" data-k="e ${esc(h.id)}"><b>${esc(h.name)} is not answering.</b> ${esc(h.error)}. <a tabindex="0" role="link" data-to="#/hosts">Open Hosts</a></p>`)).join('');
     const rows = ((view === 'stacks' ? on.map(group).join('') : flat(on)) + more || (off.length < hs.length ? '<p class="empty" data-k="e">No containers here yet. Make one with New.</p>' : '')) + down;
     patchList(table, `${mine.length ? '<div class="row th" role="row" data-k="th"><span role="columnheader">Name</span><span role="columnheader">Status</span><span class="n" role="columnheader">CPU</span><span class="n" role="columnheader">RAM</span><span class="n" role="columnheader">Image</span><span class="n" role="columnheader">Down</span><span class="n" role="columnheader">Up</span><span class="ports" role="columnheader">Ports</span><span></span></div>' : ''}${rows}`);
     outEnd();
