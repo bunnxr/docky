@@ -18,7 +18,7 @@ It is one container of about 20 MB to download. Your compose files stay normal f
 
 ## Run it
 
-Save this as `compose.yml` in an empty folder:
+Save this as `compose.yml` in an empty folder, and change `/path/to/your/stacks` to the folder where your compose files are, or should be:
 
 ```yaml
 services:
@@ -27,17 +27,10 @@ services:
     container_name: docky
     restart: unless-stopped
     network_mode: host
-    environment:
-      DOCKY_DIR: ${DOCKY_DIR:-/docker}
-      DOCKY_ADDR: ${DOCKY_ADDR:-:80,:5005}
-      DOCKY_NAME: ${DOCKY_NAME-docky}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${DOCKY_DIR:-/docker}:${DOCKY_DIR:-/docker}
-      - docky-data:/data
-
-volumes:
-  docky-data:
+      - ./data:/data
+      - /path/to/your/stacks:/docker
 ```
 
 ```bash
@@ -46,11 +39,18 @@ docker compose up -d
 
 Open `http://docky.local`, or `http://your-server:5005`, and choose a password. Do it straight away: the first person to open the page sets it.
 
-Docky lists every folder in `/docker` that has a compose file, such as `/docker/jellyfin/compose.yml`. Is your folder somewhere else? Put a file named `.env` next to Docky's `compose.yml`:
+Docky lists every folder in there that has a compose file:
 
 ```
-DOCKY_DIR=/root/docker
+/path/to/your/stacks/
+  jellyfin/
+    compose.yml
+  immich/
+    compose.yml
+    .env
 ```
+
+Docky keeps its own data, such as the password, in `./data` next to its `compose.yml`.
 
 ## Pictures
 
@@ -66,9 +66,10 @@ On a phone, hold a container for its menu. On a computer, hold the right mouse b
 
 ## Settings
 
+These go under `environment`. None is needed.
+
 | Setting | What it does |
 |---|---|
-| `DOCKY_DIR` | Your docker folder. Default `/docker` |
 | `DOCKY_ADDR` | Ports. Default `:80,:5005`; one that is in use is skipped |
 | `DOCKY_NAME` | Name on your network. Default `docky`, for `docky.local`. Empty turns it off |
 
@@ -96,7 +97,7 @@ To update Docky: `docker compose pull && docker compose up -d`.
 
 ```bash
 git clone https://github.com/bunnxr/docky.git && cd docky
-docker compose up -d --build
+STACKS=/path/to/your/stacks docker compose up -d --build
 ```
 
 How it works inside: [ARCHITECTURE.md](ARCHITECTURE.md). Licence: [MIT](LICENSE).

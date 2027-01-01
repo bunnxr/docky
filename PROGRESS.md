@@ -2,7 +2,7 @@
 
 ## Current state
 
-- **Docky is built and works**, as its own container and on real apps. Version 0.1.0.
+- **Docky is built and works**, as its own container and on real apps. Version 0.1.1.
 - All phases of ARCHITECTURE.md section 19 are coded. Backend in Go, frontend in plain JavaScript.
 - A tag `v*` builds the image for amd64 and arm64 and makes the release.
 
@@ -40,6 +40,9 @@ Measured on the image with 9 containers running (targets are for 50, ARCHITECTUR
 - Tested in a browser on real containers: login, list, logs, shell, editor, history, files, new, updates and undo, disk, hosts, settings, and the same on phone size. Unit tests for files, login, compose checks, explanations, the converter and the log reader.
 - As a container: gives port 80 up and takes it back, refuses to stop or delete itself, refuses other sites and visitors without a login, and refuses to start stacks when the docker folder has another path inside than outside.
 - Found and fixed on the way: stop right after a start was refused; live figures could break the switch to another tab.
+
+### 2027-01-01: simpler compose file, 0.1.1
+- `./data:/data`, and any folder as `/docker`. Docky finds the real path on the server by itself.
 
 ### 2026-12-31: project documents
 - Wrote CLAUDE.md, AGENTS.md, INDEX.md, PROGRESS.md, DECISIONS.md, ARCHITECTURE.md and README.md.

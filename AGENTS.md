@@ -52,7 +52,7 @@ A tag `v1.2.3` builds the image and makes the release.
 
 ## Gotchas
 
-- **Same path:** the docker folder must have the same path inside Docky as on the host, or relative volumes break.
+- **Paths are the server's:** the docker folder is mounted as `/docker`, but the code works with its path on the server through a link (`internal/core/samepath.go`). Never hand `/docker/...` to Compose.
 - **File order:** Compose picks `compose.yaml` before `compose.yml`. Follow Compose.
 - **Live data is WebSocket only.** SSE would use up the browser's 6 connections per site.
 - **Docker logs:** `tail` is applied before `until`. Page back with a time window.

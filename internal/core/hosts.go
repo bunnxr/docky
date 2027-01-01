@@ -343,7 +343,7 @@ func convert(r engine.Container) *Container {
 	return v
 }
 
-// checkMounts makes sure the docker folder has the same path inside and outside.
+// checkMounts makes sure Docky uses the path the docker folder has on the server, see serverPath.
 func (c *Core) checkMounts(h *host) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -352,18 +352,18 @@ func (c *Core) checkMounts(h *host) {
 		return
 	}
 	for _, m := range self.mounts {
-		if m.dest == c.Dir || strings.HasPrefix(c.Dir, m.dest+"/") && m.source == m.dest {
-			if m.source == m.dest {
+		if m.dest == c.inside || strings.HasPrefix(c.Dir, m.dest+"/") && m.source == m.dest {
+			if m.source == m.dest || m.source == c.Dir {
 				return
 			}
 			c.badDir = true
-			c.notices["dir"] = Notice{"dir", "error", "The docker folder is " + m.source + " on the server but " + c.Dir + " in Docky. Use the same path on both sides, or folders such as ./data would end up in the wrong place. Starting is off until then."}
+			c.notices["dir"] = Notice{"dir", "error", "Docky cannot use " + m.source + " under the name " + c.inside + ". In Docky's compose file, write the same path on both sides, " + m.source + ":" + m.source + ", and set DOCKY_DIR to it. Starting is off until then."}
 			c.changed()
 			return
 		}
 	}
 	c.badDir = true
-	c.notices["dir"] = Notice{"dir", "error", "The docker folder " + c.Dir + " is not mounted into Docky. Add it under volumes in Docky's compose file."}
+	c.notices["dir"] = Notice{"dir", "error", "No docker folder is mounted into Docky. Add one as " + c.inside + " under volumes in Docky's compose file."}
 	c.changed()
 }
 

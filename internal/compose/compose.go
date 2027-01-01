@@ -184,7 +184,7 @@ func cmpOr(a, b string) string {
 // Command prepares a compose run in a folder. It gets its own process group, so a cancel reaches its children too.
 func Command(dir string, args ...string) *exec.Cmd {
 	c := exec.Command(Binary, args...)
-	c.Dir, c.Env = dir, Env()
+	c.Dir, c.Env = dir, append(Env(), "PWD="+dir) // PWD keeps the name of a folder behind a link
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return c
 }
@@ -193,7 +193,7 @@ func run(ctx context.Context, dir string, in []byte, args ...string) (stdout, st
 	ctx, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
 	c := exec.CommandContext(ctx, Binary, args...)
-	c.Dir, c.Env = dir, Env()
+	c.Dir, c.Env = dir, append(Env(), "PWD="+dir) // PWD keeps the name of a folder behind a link
 	if in != nil {
 		c.Stdin = bytes.NewReader(in)
 	}

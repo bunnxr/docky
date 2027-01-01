@@ -6,14 +6,7 @@ services:
     container_name: docky
     restart: unless-stopped
     network_mode: host
-    environment:
-      DOCKY_DIR: ${DOCKY_DIR:-/docker}
-      DOCKY_ADDR: ${DOCKY_ADDR:-:80,:5005}
-      DOCKY_NAME: ${DOCKY_NAME-docky}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${DOCKY_DIR:-/docker}:${DOCKY_DIR:-/docker}
-      - docky-data:/data
-
-volumes:
-  docky-data:
+      - ./data:/data
+      - ${STACKS:?set STACKS to your folder with compose files}:/docker

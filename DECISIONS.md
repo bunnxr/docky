@@ -32,7 +32,8 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31: WebSocket for everything live, no SSE.** Browsers allow 6 HTTP/1.1 connections per site across all tabs; a few tabs with logs would block the app.
 - **2026-12-31: Stats only while someone watches, disk usage only on request.** Docker is slow at disk usage, and idle must cost nothing.
 - **2026-12-31: One JSON file for app data.** A login, a few hosts and settings do not need a database.
-- **2026-12-31: Port 5005, folder `/docker` by default, same path inside and outside.** With another path, relative volumes would point to the wrong place.
+- **2027-01-01 (user): Docky's data is `./data:/data`, and any folder of the server is mounted as `/docker`.** Before, the path had to be the same on both sides. Docky now makes the server's path work inside by itself, so relative paths in compose files stay right.
+- **2026-12-31: Port 5005.**
 
 - **2026-12-31 (user): Logs pause by themselves when you scroll up and go on at the end.** The Pause button is gone. No "new lines" button either, only a small arrow while scrolling towards the end.
 - **2026-12-31 (user): Stop, Restart and Delete on a container's page are round soft icons** without outlines, like the bubble.

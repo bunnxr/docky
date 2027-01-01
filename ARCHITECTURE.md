@@ -10,7 +10,7 @@ Contents: 1 Overview, 2 Repo layout, 3 State model, 4 HTTP conventions, 5 Login,
 browser --HTTP/WebSocket--> docky (one Go program, frontend embedded)
                               |-- Docker Engine API: local socket, extra hosts
                               |-- docker-compose binary: stack actions, validation (local host only)
-                              |-- docker folder (same path inside and outside)
+                              |-- docker folder (mounted as /docker)
                               `-- /data/docky.json (login, hosts, settings, update check)
 ```
 
@@ -61,7 +61,7 @@ Dependencies go one way: `web` -> `core` -> `engine`, `compose`, `files`, `expla
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `DOCKY_DIR` | `/docker` | The docker folder. Must be mounted at the same path as on the host |
+| `DOCKY_DIR` | `/docker` | The docker folder inside the container. Any folder of the server can be mounted there |
 | `DOCKY_ADDR` | `:80,:5005` | Listen addresses, separated by commas. Port 80 is what makes `http://docky.local` work without a number |
 | `DOCKY_NAME` | `docky` | Name on the home network, as `<name>.local`. Empty turns it off |
 | `DOCKY_DATA` | `/data` | App data |
@@ -540,7 +540,7 @@ The Hosts page ends with a line "Agents, coming soon": a small helper on another
 - **Finding itself.** At start: inspect the container named by the hostname. If that fails (custom hostname, host network), take the 64-character ID from `/proc/self/mountinfo` (`/containers/<id>/hostname`). If neither works Docky is running outside a container and there is nothing to protect.
 - That container has `protected: true`, and so does its stack if it lies in the docker folder. The server refuses stop, restart, delete, `down`, `deploy`, `start` and clean-up on them with 403 `protected`. The UI hides the buttons and shows the command to run on the host. Restart is refused too: Docky would die during the request.
 - Editing Docky's own compose file is allowed.
-- **Mount check.** At start Docky reads its own mounts. If the docker folder is missing, or `Source` and `Destination` differ, a `Notice` explains that relative volumes would point to the wrong place, and stack actions are refused until it is fixed.
+- **The docker folder's path.** Docker reads the paths in a compose file on the server, so `./data` must become the server's path and not `/docker/x/data`. At start Docky asks Docker where its `/docker` comes from, makes a link with that path inside its own container, and uses that path for everything (`internal/core/samepath.go`): Compose, labels and the commands shown are then the same as when you run them on the server. The link replaces nothing but an empty folder. If it cannot be made (a folder below `/docker` itself, or one the image uses, such as `/usr`), or nothing is mounted, a `Notice` says what to change and stack actions are refused.
 
 ## 16. Frontend
 

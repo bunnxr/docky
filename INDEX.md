@@ -25,6 +25,7 @@ Find files here first. Update it whenever a file is added, removed, renamed or c
 | `cmd/docky/main.go` | Start, listeners, port 80, `reset-login`, `version`. |
 | `internal/core/types.go` | Everything the browser gets: State, Host, Stack, Container, Job. |
 | `internal/core/core.go` | State, patches, subscribers, container actions, finding itself. |
+| `internal/core/samepath.go` | Makes the docker folder's path on the server work inside Docky. |
 | `internal/core/hosts.go` | Connecting to hosts, Docker events, adding and removing hosts. |
 | `internal/core/stacks.go` | Stack folders, file watching, create, save, delete. |
 | `internal/core/jobs.go` | Start, stop, update, undo and so on through Compose, with progress. |

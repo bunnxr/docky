@@ -43,7 +43,8 @@ type Core struct {
 	address string
 	port80  string
 	selfID  string
-	badDir  bool // the docker folder is not mounted at the same path
+	inside  string // the docker folder as it is mounted; Dir is its path on the server
+	badDir  bool   // the docker folder is not mounted, or its path on the server cannot be used here
 
 	rev     int
 	last    map[string][]byte // what the pages have, by kind and ID
@@ -70,12 +71,14 @@ func fail(code, msg string, a ...any) error {
 func New(ctx context.Context, st *store.Store, dir, version string) (*Core, error) {
 	b := make([]byte, 6)
 	rand.Read(b)
-	c := &Core{Store: st, Dir: dir, version: version, boot: hex.EncodeToString(b), ctx: ctx,
+	inside := dir
+	dir = serverPath(ctx, dir)
+	c := &Core{inside: inside, Store: st, Dir: dir, version: version, boot: hex.EncodeToString(b), ctx: ctx,
 		hosts: map[string]*host{}, stacks: map[string]*stack{}, running: map[string]*run{}, locks: map[string]bool{}, touched: map[string]int{},
 		notices: map[string]Notice{}, last: map[string][]byte{}, subs: map[*Sub]bool{}, wake: make(chan struct{}, 1), Claims80: func(bool) {}}
 	f, err := files.New(dir, st.Dir())
 	if err != nil {
-		c.notices["dir"] = Notice{"dir", "error", "The docker folder " + dir + " is not there. Mount it into Docky at the same path, then restart Docky."}
+		c.notices["dir"] = Notice{"dir", "error", "The docker folder is not there. Mount it as " + dir + " in Docky's compose file, then start Docky again."}
 		c.badDir = true
 	} else {
 		c.Files = f
