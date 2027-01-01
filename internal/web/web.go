@@ -194,7 +194,6 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	st := s.auth.State(r)
 	first := map[string]any{"auth": st}
 	if st == "ok" {
-		s.auth.Renew(w, r)
 		first["state"] = s.core.Snapshot()
 	}
 	j, err := json.Marshal(first)
@@ -278,11 +277,17 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 		refuse(w, err)
 		return
 	}
-	if err := s.auth.Login(w, r); err != nil {
+	s.enter(w)
+}
+
+// enter starts a session and sends its key.
+func (s *Server) enter(w http.ResponseWriter) {
+	k, err := s.auth.Login()
+	if err != nil {
 		refuse(w, err)
 		return
 	}
-	send(w, 204, nil)
+	send(w, 200, map[string]string{"key": k})
 }
 
 // checked tells if pw is right, and answers when it is not.
@@ -320,11 +325,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !s.checked(w, r, in.Password) {
 		return
 	}
-	if err := s.auth.Login(w, r); err != nil {
-		refuse(w, err)
-		return
-	}
-	send(w, 204, nil)
+	s.enter(w)
 }
 
 // end closes the live connections of a session that is over.

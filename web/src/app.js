@@ -32,7 +32,8 @@ function header(route) {
 
 
 const isLink = (e) => e.target.closest?.('a[data-to]');
-const openTab = (a) => a.dataset.to && window.open(a.dataset.to, '_blank', 'noopener');
+// A tab opened from here is the same visit: without noopener it gets a copy of the key
+const openTab = (a) => a.dataset.to && window.open(a.dataset.to, '_blank', a.dataset.to.startsWith('https:') ? 'noopener' : '');
 document.addEventListener('click', (e) => {
   const a = isLink(e);
   if (!a?.dataset.to) return;
@@ -61,8 +62,7 @@ function render() {
   scrollTo(0, location.hash === '#/' || !location.hash ? scrolls['#/'] ?? 0 : 0);
 }
 $('[data-skip]').onclick = (e) => { e.preventDefault(); main.focus(); };
-if (authState === 'ok') {
-  begin();
+if (authState === 'ok' || authState === 'key') begin().then(() => {
   addEventListener('hashchange', () => { scrolls[at || '#/'] = scrollY; at = location.hash; swap(render); });
   let asked = 0;
   onChange(() => { asked ||= requestAnimationFrame(() => { asked = 0; redraw(); }); });
@@ -70,7 +70,8 @@ if (authState === 'ok') {
   onFigures(() => { if (!document.hidden) paintLive(); });
   setInterval(() => { if (!document.hidden) redraw(); }, 15000); // "Up 5 min"
   render();
-} else import('./auth.js').then((m) => m.auth(authState === 'setup'));
+}).catch((e) => { main.innerHTML = '<div class="page mid"><p class="empty"></p></div>'; $('.empty', main).textContent = e.message; });
+else import('./auth.js').then((m) => m.auth(authState === 'setup'));
 (globalThis.requestIdleCallback ?? setTimeout)(() => import('./favicon.js'));
 
 // Phone keyboard: the page shrinks to what is left above it, and the parts above the shell or editor make room

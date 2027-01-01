@@ -17,6 +17,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31: Start is `up -d`; "Pull and recreate" is the dockbox deploy.** A plain start should take a second and not replace running containers.
 - **2026-12-31: Clean-up deletes only listed items,** not `prune`, which could take something that was not on the list.
 - **2027-01-01 (user): Disk tracks everything Docker stores**, with leftovers of vanished containers as in dockbox, container logs and unused volumes. A helper container does what Docky cannot reach, so nobody has to change their compose file. Volumes hold data: never ticked, also not by "Everything".
+- **2027-01-01 (user): The password is asked on every visit** unless login is off. It was remembered for 30 days in a cookie. The key now lives in the browser tab; a reload does not ask, because Docky also reloads itself after an update.
 - **2027-01-01 (user): A double click marks nothing in the interface,** only in text worth copying.
 - **2027-01-01 (user): Apply touches only what runs.** Services that were stopped on purpose must not come up because the compose file was edited.
 - **2027-01-01 (user): An inactive stack's bin deletes its folder after a second click.** No dialog and no name to type.
@@ -81,6 +82,6 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 
 ## Safety
 
-- **2026-12-31: Login kept simple but complete** (argon2id, session cookie, rate limit, origin checks), because access to Docky is root on the host.
+- **2026-12-31: Login kept simple but complete** (argon2id, sessions, rate limit, origin checks), because access to Docky is root on the host.
 - **2026-12-31: With login off, the `Host` header is checked.** Without it any website the user visits could reach Docky through DNS rebinding.
 - **2026-12-31: First visitor creates the account.** Simple; the README says to do it straight away. A setup code in the container log would be safer but is one step more.

@@ -173,10 +173,10 @@ Access to Docky equals root on the host, so this part has no shortcuts.
 
 - **Setup.** While no account exists, everything except the page, `/assets/*` and `POST /api/setup` answers 403 `setup_required`. Setup works once; the check and the write are under one lock. Whoever opens Docky first makes the account, so the README says to do it straight away.
 - **Password.** One password, no username. Any characters, at least 4, no other rules. argon2id, 19 MiB, 2 passes, 1 thread, 16-byte salt, stored in the standard `$argon2id$...` form. One hash at a time (mutex), so logins cannot fill the RAM.
-- **Session.** 32 random bytes in the cookie `docky_session`: `HttpOnly`, `SameSite=Lax`, `Path=/`, 30 days, renewed at most once a day. `Secure` is added when the request came over TLS or with `X-Forwarded-Proto: https`. Only the SHA-256 of the token is stored. Changing the password ends all other sessions.
+- **Session.** Every visit asks for the password. A login gives the page a random key of 32 bytes, which it keeps in `sessionStorage`: a reload and tabs opened from Docky keep it, closing the tab drops it. It goes with each request as `Docky-Key`, and with WebSockets as the protocol `key.<key>`, since browsers allow no header there. No cookies. The page itself comes without any data until the key is shown (`GET /api/state`); with login off the data is in the page. Only the SHA-256 of the key is stored. A key ends one hour after its last page closed, so a tab the browser brings back later asks again. Changing the password ends all others.
 - **Rate limit.** Per connecting address: after 5 failures, wait 30 s, doubling up to 15 min; success clears it. `X-Forwarded-For` is ignored, so behind a proxy all visitors share one count.
 - **Off and on.** Settings can turn login off after asking for the password. The account is kept, so turning it on again needs only the same password. The UI says plainly that anyone who can reach the port then controls the host.
-- **Host check while login is off.** Without a cookie, a hostile website could reach Docky by pointing its own name at the server (DNS rebinding). So while login is off, the `Host` header must be an IP address, `localhost`, or a name in `allowedHosts`; otherwise 403 `bad_host`. The name in use when login is turned off is added automatically.
+- **Host check while login is off.** Without a login, a hostile website could reach Docky by pointing its own name at the server (DNS rebinding). So while login is off, the `Host` header must be an IP address, `localhost`, or a name in `allowedHosts`; otherwise 403 `bad_host`. The name in use when login is turned off is added automatically.
 - **Cross-site requests.** `http.CrossOriginProtection` from the standard library on all routes. It lets GET through, so no GET may change anything.
 - **WebSockets.** Upgrades are GETs, so they are checked separately: session first, then `Origin` host must equal `Host` (the default of `coder/websocket`; never set `InsecureSkipVerify`). A missing `Origin` is allowed only with a valid session. Open sockets are closed with code 4401 when their session ends.
 - **Forgotten password.** `docker exec docky docky reset-login` then `docker restart docky`: the command leaves a `/data/reset-login` marker, and the next start removes the account and sessions, turns login on and keeps the hosts. A marker, so the running program cannot overwrite the change.
@@ -198,8 +198,8 @@ All need a session unless noted. `{h}` host ID, `{c}` container ID, `{s}` stack 
 ### Account
 | Method, path | Body | Answer |
 |---|---|---|
-| `POST /api/setup` (open) | `{password}` | 204 + cookie |
-| `POST /api/login` (open) | `{password}` | 204 + cookie, or 401 `wrong_password` |
+| `POST /api/setup` (open) | `{password}` | `{key}` |
+| `POST /api/login` (open) | `{password}` | `{key}`, or 401 `wrong_password` |
 | `POST /api/logout` | none | 204 |
 | `PUT /api/account` | `{currentPassword, newPassword}` | 204 |
 | `PUT /api/settings` | `{currentPassword?, authEnabled?, allowedHosts?, homeView?}` | `Settings`. Changing `authEnabled` needs `currentPassword` |
@@ -619,7 +619,7 @@ A phase is finished when the tester has run its checks. "Refused" below always m
 
 **Phase 1: skeleton, login, list.** `store`, `auth`, `engine` (list, events), `stacks`, `state`, live socket, first page, home screen, Dockerfile.
 - Setup works once; before it every API call gives 403; a second setup is refused.
-- Sixth wrong password gives 429. Cookie flags are right. A POST and a WebSocket with a foreign `Origin` are refused.
+- Sixth wrong password gives 429. A new tab asks for the password, a reload does not. A POST and a WebSocket with a foreign `Origin` are refused.
 - Login off and on works; with it off a foreign `Host` is refused. `reset-login` works.
 - Samples appear with the right status: running, partial, stopped, inactive, broken file, each of the four names, two files in one folder, `name:` set, folder with capitals.
 - Starting, stopping and removing with the docker CLI shows up without a reload. Restarting the Docker service recovers.

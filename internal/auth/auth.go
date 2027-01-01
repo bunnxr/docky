@@ -1,4 +1,4 @@
-// Package auth is the login: one password, session cookies and a limit on guesses.
+// Package auth is the login: one password, a key for each browser tab and a limit on guesses.
 package auth
 
 import (
@@ -22,9 +22,10 @@ import (
 )
 
 const (
-	Cookie    = "docky_session"
+	Header    = "Docky-Key"
+	Protocol  = "docky"
 	MinLength = 4
-	lifetime  = 30 * 24 * time.Hour
+	lifetime  = time.Hour // without an open page; Renew runs while one is open
 )
 
 var (
@@ -175,8 +176,8 @@ func sum(token string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// Login starts a session.
-func (a *Auth) Login(w http.ResponseWriter, r *http.Request) error {
+// Login starts a session and returns its key. The page keeps it in its tab, so every visit logs in again.
+func (a *Auth) Login() (string, error) {
 	b := make([]byte, 32)
 	rand.Read(b)
 	t := base64.RawURLEncoding.EncodeToString(b)
@@ -193,21 +194,12 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) error {
 		}
 		d.Sessions = append(keep, store.Session{Hash: sum(t), Expires: now.Add(lifetime)})
 	})
-	if err == nil {
-		setCookie(w, r, t, int(lifetime.Seconds()))
-	}
-	return err
-}
-
-func setCookie(w http.ResponseWriter, r *http.Request, v string, age int) {
-	http.SetCookie(w, &http.Cookie{Name: Cookie, Value: v, Path: "/", MaxAge: age, HttpOnly: true, SameSite: http.SameSiteLaxMode,
-		Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"})
+	return t, err
 }
 
 // Logout ends this session.
-func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) error {
+func (a *Auth) Logout(r *http.Request) error {
 	h := a.Session(r)
-	setCookie(w, r, "", -1)
 	if h == "" {
 		return nil
 	}
@@ -226,11 +218,14 @@ func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) error {
 
 // Session is the hash of the valid session of a request, or "".
 func (a *Auth) Session(r *http.Request) string {
-	c, err := r.Cookie(Cookie)
-	if err != nil || c.Value == "" {
+	k := r.Header.Get(Header)
+	if k == "" { // browsers cannot give a WebSocket a header of their own, only a list of protocols
+		_, k, _ = strings.Cut(r.Header.Get("Sec-WebSocket-Protocol"), Protocol+", key.")
+	}
+	if k == "" {
 		return ""
 	}
-	h, found := sum(c.Value), ""
+	h, found := sum(k), ""
 	a.st.View(func(d *store.Data) {
 		for _, s := range d.Sessions {
 			if s.Hash == h && s.Expires.After(time.Now()) {
@@ -241,23 +236,18 @@ func (a *Auth) Session(r *http.Request) string {
 	return found
 }
 
-// Renew makes a session that is used last longer, at most once a day.
-func (a *Auth) Renew(w http.ResponseWriter, r *http.Request) {
-	h := a.Session(r)
-	if h == "" {
-		return
-	}
+// Renew keeps a session alive while its page is open. It writes once in ten minutes.
+func (a *Auth) Renew(h string) {
 	old := false
 	a.st.View(func(d *store.Data) {
 		for _, s := range d.Sessions {
-			old = old || s.Hash == h && time.Until(s.Expires) < lifetime-24*time.Hour
+			old = old || s.Hash == h && s.Expires.After(time.Now()) && time.Until(s.Expires) < lifetime-10*time.Minute
 		}
 	})
 	if !old {
 		return
 	}
-	c, _ := r.Cookie(Cookie)
-	if a.st.Update(func(d *store.Data) {
+	a.st.Update(func(d *store.Data) {
 		next := append([]store.Session(nil), d.Sessions...)
 		for i := range next {
 			if next[i].Hash == h {
@@ -265,7 +255,5 @@ func (a *Auth) Renew(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		d.Sessions = next
-	}) == nil {
-		setCookie(w, r, c.Value, int(lifetime.Seconds()))
-	}
+	})
 }

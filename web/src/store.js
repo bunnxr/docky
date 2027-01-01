@@ -1,7 +1,10 @@
 // What the server knows, as the pages use it. The server sends its state with the page and
 // then only what changed; here that becomes machines > stacks > services, in the same objects each time.
 const first = JSON.parse(document.getElementById('docky')?.textContent ?? '{"auth":"login"}');
-export const authState = first.auth;
+// The key of this login lives in the tab: a reload keeps it, a new visit asks for the password
+let key = sessionStorage.getItem('docky-key') ?? '';
+const setKey = (k) => { key = k; k ? sessionStorage.setItem('docky-key', k) : sessionStorage.removeItem('docky-key'); };
+export const authState = first.auth === 'login' && key ? 'key' : first.auth;
 let raw = first.state ?? { boot: '', rev: -1, hosts: {}, stacks: {}, containers: {}, jobs: {}, app: {} };
 export const app = () => raw.app;
 export const jobs = () => Object.values(raw.jobs).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
@@ -11,10 +14,10 @@ export let hosts = [];
 export class Refused extends Error { constructor(e, status) { super(e.message); this.code = e.code; this.details = e.details ?? {}; this.status = status; } }
 export async function api(method, path, body) {
   let r;
-  try { r = await fetch(`/api/${path}`, { method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); } catch { throw new Refused({ code: 'offline', message: 'Docky is not answering.' }, 0); }
-  if (r.ok) return r.status === 204 ? null : r.json();
+  try { r = await fetch(`/api/${path}`, { method, headers: { ...(key && { 'Docky-Key': key }), ...(body !== undefined && { 'Content-Type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) }); } catch { throw new Refused({ code: 'offline', message: 'Docky is not answering.' }, 0); }
+  if (r.ok) { const d = r.status === 204 ? null : await r.json(); if (d?.key && /^(login|setup|account|settings)$/.test(path)) setKey(d.key); return d; }
   const e = (await r.json().catch(() => ({}))).error ?? { code: 'internal', message: `The server answered ${r.status}` };
-  if (e.code === 'login_required' || e.code === 'setup_required') location.reload();
+  if (e.code === 'login_required' || e.code === 'setup_required') { setKey(''); location.reload(); }
   throw new Refused(e, r.status);
 }
 export const q = encodeURIComponent;
@@ -26,14 +29,15 @@ const stats = new Map(); // container ID -> [cpu %, memory, down, up] in bytes
 let figures = () => {};
 export const onFigures = (f) => (figures = f);
 const url = (p) => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/${p}`;
-export const socket = (p) => new WebSocket(url(p));
+export const socket = (p) => new WebSocket(url(p), key ? ['docky', `key.${key}`] : []);
 let ws, retry = 0, timer = 0;
 export let connected = true;
 const say = () => ws?.readyState === 1 && ws.send(JSON.stringify({ stats: !document.hidden }));
 function connect() {
   clearTimeout(timer);
+  const mine = key; let was = false;
   ws = socket(`live?boot=${raw.boot}&rev=${raw.rev}`);
-  ws.onopen = () => { retry = 0; say(); if (!connected) { connected = true; tell(); } };
+  ws.onopen = () => { was = true; retry = 0; say(); if (!connected) { connected = true; tell(); } };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.type === 'stats') {
@@ -52,7 +56,9 @@ function connect() {
     tell();
   };
   ws.onclose = (e) => {
-    if (e.code === 4401) return location.reload();
+    // over, or this tab just got a new key because the password or the login setting changed
+    if (e.code === 4401) return void setTimeout(() => (key !== mine ? connect() : location.reload()), 400);
+    if (!was && key) api('GET', 'state').catch(() => {}); // refused or only away? This finds out, and shows the login if the key is over
     retry = Math.min(10000, retry ? retry * 2 : 500);
     timer = setTimeout(connect, retry);
     if (retry > 1500 && connected) { connected = false; tell(); }
@@ -60,7 +66,7 @@ function connect() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ws?.readyState === 3) { retry = 0; connect(); } else say(); });
 const tell = () => { build(); for (const f of heard) f(); };
-export const begin = () => { build(); connect(); };
+export const begin = async () => { if (authState === 'key') raw = await api('GET', 'state'); build(); connect(); };
 export function takeJob(j) { raw.jobs[j.id] ??= j; tell(); return j; }
 // waits for the end of a job
 export const finished = (id) => new Promise((ok, no) => {

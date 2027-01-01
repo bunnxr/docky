@@ -20,7 +20,7 @@ import (
 func (s *Server) routes(m *http.ServeMux) {
 	c := s.core
 	m.HandleFunc("POST /api/logout", func(w http.ResponseWriter, r *http.Request) {
-		if err := s.auth.Logout(w, r); err != nil {
+		if err := s.auth.Logout(r); err != nil {
 			refuse(w, err)
 			return
 		}
@@ -291,16 +291,12 @@ func (s *Server) account(w http.ResponseWriter, r *http.Request) {
 	if !s.checked(w, r, in.CurrentPassword) {
 		return
 	}
-	// this browser stays logged in, all others are out
+	// this tab stays logged in, all others are out
 	if err := s.auth.Change(in.NewPassword); err != nil {
 		refuse(w, err)
 		return
 	}
-	if err := s.auth.Login(w, r); err != nil {
-		refuse(w, err)
-		return
-	}
-	send(w, 204, nil)
+	s.enter(w)
 }
 
 func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
@@ -320,12 +316,6 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	on := in.AuthEnabled
-	if on != nil && *on { // stay logged in
-		if err := s.auth.Login(w, r); err != nil {
-			refuse(w, err)
-			return
-		}
-	}
 	if err := s.store.Update(func(d *store.Data) {
 		if in.HomeView != nil {
 			d.Settings.HomeView = *in.HomeView
@@ -343,7 +333,9 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 	}
 	s.core.Refresh()
 	if on != nil && *on {
-		s.end("") // pages opened without a login
+		s.end("")  // pages opened without a login
+		s.enter(w) // this tab stays in
+		return
 	}
 	send(w, 204, nil)
 }

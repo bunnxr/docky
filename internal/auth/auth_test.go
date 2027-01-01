@@ -3,6 +3,7 @@ package auth
 import (
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/bunnxr/docky/internal/store"
 )
@@ -22,15 +23,17 @@ func TestLogin(t *testing.T) {
 	if a.State(r) != "login" || a.Check("nope") || !a.Check("äöü!") {
 		t.Fatal("check")
 	}
-	w := httptest.NewRecorder()
-	if err := a.Login(w, r); err != nil {
+	key, err := a.Login()
+	if err != nil {
 		t.Fatal(err)
 	}
-	c := w.Result().Cookies()[0]
-	if !c.HttpOnly || c.SameSite == 0 {
-		t.Errorf("%+v", c)
+	ws := httptest.NewRequest("GET", "/", nil)
+	ws.Header.Set("Sec-WebSocket-Protocol", "docky, key."+key)
+	r.Header.Set(Header, key+"x")
+	if a.State(ws) != "ok" || a.State(r) != "login" {
+		t.Fatal("keys")
 	}
-	r.AddCookie(c)
+	r.Header.Set(Header, key)
 	if a.State(r) != "ok" {
 		t.Fatal("not logged in")
 	}
@@ -55,5 +58,29 @@ func TestSlowDown(t *testing.T) {
 	}
 	if a.Wait(r) <= 0 {
 		t.Error("no wait after 20 wrong passwords")
+	}
+}
+
+func TestKeyEnds(t *testing.T) {
+	st, _ := store.Open(t.TempDir())
+	a := New(st, func(string) {})
+	a.Setup("abcd")
+	key, _ := a.Login()
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Header.Set(Header, key)
+	left := func(d time.Duration) {
+		st.Update(func(x *store.Data) { x.Sessions = []store.Session{{Hash: sum(key), Expires: time.Now().Add(d)}} })
+	}
+	left(time.Minute)
+	a.Renew(a.Session(r)) // a page is open
+	st.View(func(d *store.Data) {
+		if time.Until(d.Sessions[0].Expires) < lifetime-time.Minute {
+			t.Error("an open page has to keep its key")
+		}
+	})
+	left(-time.Second)
+	a.Renew(sum(key))
+	if a.State(r) != "login" {
+		t.Error("the key is over")
 	}
 }

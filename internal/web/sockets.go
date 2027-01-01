@@ -13,17 +13,20 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/bunnxr/docky/internal/auth"
 	"github.com/bunnxr/docky/internal/engine"
 )
 
 // open upgrades a request. The library refuses other sites: Origin has to match Host.
 func (s *Server) upgrade(w http.ResponseWriter, r *http.Request) (*websocket.Conn, context.Context, func()) {
 	// a plain deadline would close a quiet socket
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled, Subprotocols: []string{auth.Protocol}})
 	if err != nil {
 		return nil, nil, nil
 	}
 	ctx, end := s.follow(r)
+	me := s.auth.Session(r)
+	s.auth.Renew(me)
 	go func() {
 		t := time.NewTicker(30 * time.Second)
 		defer t.Stop()
@@ -35,6 +38,7 @@ func (s *Server) upgrade(w http.ResponseWriter, r *http.Request) (*websocket.Con
 				}
 				return
 			case <-t.C:
+				s.auth.Renew(me)
 				p, stop := context.WithTimeout(ctx, 10*time.Second)
 				err := conn.Ping(p)
 				stop()
