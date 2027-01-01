@@ -114,6 +114,7 @@ type App struct {
 	Version     string     `json:"version"`
 	Compose     string     `json:"compose"`
 	Dir         string     `json:"dir"`
+	Port        string     `json:"port"`
 	AuthEnabled bool       `json:"authEnabled"`
 	HomeView    string     `json:"homeView"`
 	Notices     []Notice   `json:"notices"`

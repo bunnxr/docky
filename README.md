@@ -28,8 +28,9 @@ services:
     image: ghcr.io/bunnxr/docky:latest
     container_name: docky
     restart: unless-stopped
-    ports:
-      - "5006:80"
+    network_mode: host
+    environment:
+      DOCKY_PORT: 5006
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./data:/data
@@ -53,11 +54,15 @@ Docky lists every folder in there that has a compose file:
     .env
 ```
 
-Docky keeps its own data, such as the password, in `./data` next to its `compose.yml`.
-
 ## Settings
 
-To use another port, change `5006` in the compose file.
+| In the compose file | What it does |
+|---|---|
+| `DOCKY_PORT` | The port Docky opens on. Default `5006` |
+| `/path/to/your/stacks` | The folder with your compose files |
+| `./data` | Where Docky keeps its own data |
+
+After a change, run `docker compose up -d` again.
 
 The password, or no login at all, is set on the Settings page. Forgot it? This removes the login and keeps everything else:
 

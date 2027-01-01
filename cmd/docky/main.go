@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
 	"log"
@@ -72,23 +71,17 @@ func run(data string) error {
 		return err
 	}
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, ErrorLog: log.New(quiet{}, "", 0)}
-	any := false
-	for _, a := range strings.Split(env("DOCKY_ADDR", ":80"), ",") {
-		if a = strings.TrimSpace(a); a == "" {
-			continue
-		}
-		l, err := net.Listen("tcp", a)
-		if err != nil {
-			log.Printf("%s is not free: %v", a, err)
-			continue
-		}
-		any = true
-		log.Printf("Docky %s listens on %s", version, a)
-		go srv.Serve(l)
+	addr := env("DOCKY_PORT", "5006")
+	if !strings.Contains(addr, ":") { // 127.0.0.1:5006 works as well
+		addr = ":" + addr
 	}
-	if !any {
-		return errors.New("no address to listen on, see DOCKY_ADDR")
+	l, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("port %s cannot be used, choose another with DOCKY_PORT: %w", addr[strings.LastIndexByte(addr, ':')+1:], err)
 	}
+	log.Printf("Docky %s listens on %s", version, addr)
+	c.Port = addr[strings.LastIndexByte(addr, ':')+1:]
+	go srv.Serve(l)
 	c.Start()
 	<-ctx.Done()
 	end, cancel := context.WithTimeout(context.Background(), 2*time.Second)

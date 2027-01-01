@@ -41,6 +41,7 @@ type Core struct {
 	heavy   bool            // a deploy or update is running
 	notices map[string]Notice
 	selfID  string
+	Port    string // the one Docky listens on, shown in Settings
 	inside  string // the docker folder as it is mounted; Dir is its path on the server
 	badDir  bool   // the docker folder is not mounted, or its path on the server cannot be used here
 
@@ -198,7 +199,7 @@ func (c *Core) build() State {
 	if ns == nil {
 		ns = []Notice{}
 	}
-	s.App = App{Version: c.version, Compose: c.composeVersion, Dir: c.Dir, AuthEnabled: data.Settings.AuthEnabled, HomeView: cmpOr(data.Settings.HomeView, "stacks"),
+	s.App = App{Version: c.version, Compose: c.composeVersion, Dir: c.Dir, Port: c.Port, AuthEnabled: data.Settings.AuthEnabled, HomeView: cmpOr(data.Settings.HomeView, "stacks"),
 		Notices: ns, CheckedAt: data.CheckedAt, CheckFailed: data.Failed}
 	return s
 }

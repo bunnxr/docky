@@ -33,7 +33,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31: Stats only while someone watches, disk usage only on request.** Docker is slow at disk usage, and idle must cost nothing.
 - **2026-12-31: One JSON file for app data.** A login, a few hosts and settings do not need a database.
 - **2027-01-01 (user): Docky's data is `./data:/data`, and any folder of the server is mounted as `/docker`.** Before, the path had to be the same on both sides. Docky now makes the server's path work inside by itself, so relative paths in compose files stay right.
-- **2027-01-01 (user): Port 5006, as `ports: 5006:80`, not the host network, and no `docky.local`.** The name was built and worked, but needs the host network and a free port 80, so the user dropped it.
+- **2027-01-01 (user): Host network, port 5006 as `DOCKY_PORT` in the compose file, no `docky.local`.** `ports: 5006:80` was tried in 0.1.2 and taken back: a click on a port has to copy the server's Tailscale address, and a container behind `ports:` cannot see it. `docky.local` worked, but was clean only with port 80 free, so the user dropped it.
 
 - **2026-12-31 (user): Logs pause by themselves when you scroll up and go on at the end.** The Pause button is gone. No "new lines" button either, only a small arrow while scrolling towards the end.
 - **2026-12-31 (user): Stop, Restart and Delete on a container's page are round soft icons** without outlines, like the bubble.

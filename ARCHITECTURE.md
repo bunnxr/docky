@@ -61,7 +61,7 @@ Dependencies go one way: `web` -> `core` -> `engine`, `compose`, `files`, `expla
 | Variable | Default | Meaning |
 |---|---|---|
 | `DOCKY_DIR` | `/docker` | The docker folder inside the container. Any folder of the server can be mounted there |
-| `DOCKY_ADDR` | `:80` | Listen addresses inside the container, separated by commas. The compose file passes port 5006 of the server on to it |
+| `DOCKY_PORT` | `5006` | Port to listen on, or an address with a port such as `127.0.0.1:5006` |
 | `DOCKY_DATA` | `/data` | App data |
 
 Everything else is set in the app.
@@ -90,7 +90,7 @@ Container { host, id, name, image, imageId, imageSize?,
 
 Problem   { severity: "error"|"warning", message, path?, line?, missing? }
 Reason    { kind, title, fix, lines }                 // section 10, Explaining failures
-App       { version, compose, dir, authEnabled, homeView: "stacks"|"containers", notices: Notice[],
+App       { version, compose, dir, port, authEnabled, homeView: "stacks"|"containers", notices: Notice[],
             checkedAt: string|null, checkFailed: number }
 Notice    { id, severity: "warning"|"error", message }
 ```
@@ -541,7 +541,7 @@ The Hosts page ends with a line "Agents, coming soon": a small helper on another
 - Lazy chunks: editor (CodeMirror), terminal (xterm). Load them on hover or focus of the tab, so opening feels instant.
 - **Logs are live or paused, without a button.** They open at the end, live. Any move up (wheel, swipe, keys, scroll bar) or selecting text pauses at once, before the first pixel, and then nothing moves. Reaching the end again goes on live. A small round arrow in the corner jumps there; it shows only while paused and scrolling towards the end, and fades 1.4 s after. No counter. A finger resting on the lines holds them still. One eased motion (`scrollTop` in `requestAnimationFrame`, only while there is something to catch up) serves new lines and the way back; from far away only the last screen glides by. Lines removed or added at the top move the view by the same amount (`overflow-anchor` is off, Safari does not have it). A search while paused keeps the line at the top in place.
 - **The browser's right-click menu is off** on the whole site, for the mouse only: on Android the same event also starts selecting and pasting.
-- **A click on a port copies `address:port`**, in the list and on the container's page, without `http://`, and says so. The address is `Host.ip` if it is known, else the one Docky was opened with. Behind `ports:` Docky cannot know the server's own address, so that is the usual case; on the host network `Host.ip` is, for this machine its Tailscale address if it has one (an interface address in 100.64.0.0/10, such as on `tailscale0`), else the address of the interface with the default route; for a TCP host the one it was added with. A port published on one certain address copies that address. The browser's clipboard needs https, so on plain http `execCommand('copy')` is used.
+- **A click on a port copies `address:port`**, in the list and on the container's page, without `http://`, and says so. The address is `Host.ip`. Docky can only see it on the host network, which is why the compose file uses that; behind `ports:` the address Docky was opened with is copied instead. `Host.ip` is, for this machine its Tailscale address if it has one (an interface address in 100.64.0.0/10, such as on `tailscale0`), else the address of the interface with the default route; for a TCP host the one it was added with. A port published on one certain address copies that address. The browser's clipboard needs https, so on plain http `execCommand('copy')` is used.
 - Figures (CPU, RAM, image, down, up) are grey, very low ones darker; ports are bright. Columns have fixed widths next to each other and do not spread over a wide window; the status column fits the longest text, "Exited (137), restarting" (156 px).
 - Logs draw only the visible lines. Levels follow the rules in section 7; a line without one has no colour. Colour is never the only sign.
 - New: "Blank compose" is the first option and the one that opens, "From docker run" is second.
