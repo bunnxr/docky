@@ -37,6 +37,7 @@ type Core struct {
 	jobs    []*Job
 	running map[string]*run
 	locks   map[string]bool // stacks a job works on
+	touched map[string]int  // goes up each time something is done to a stack
 	heavy   bool            // a deploy or update is running
 	notices map[string]Notice
 	address string
@@ -70,7 +71,7 @@ func New(ctx context.Context, st *store.Store, dir, version string) (*Core, erro
 	b := make([]byte, 6)
 	rand.Read(b)
 	c := &Core{Store: st, Dir: dir, version: version, boot: hex.EncodeToString(b), ctx: ctx,
-		hosts: map[string]*host{}, stacks: map[string]*stack{}, running: map[string]*run{}, locks: map[string]bool{},
+		hosts: map[string]*host{}, stacks: map[string]*stack{}, running: map[string]*run{}, locks: map[string]bool{}, touched: map[string]int{},
 		notices: map[string]Notice{}, last: map[string][]byte{}, subs: map[*Sub]bool{}, wake: make(chan struct{}, 1), Claims80: func(bool) {}}
 	f, err := files.New(dir, st.Dir())
 	if err != nil {

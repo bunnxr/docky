@@ -216,15 +216,28 @@ func (c *Core) work(r *run) {
 		if r.ctx.Err() != nil {
 			break
 		}
-		if !c.acquire(r, func() bool { return !c.locks[it.Stack] }, func() { c.locks[it.Stack] = true }) {
+		if !c.acquire(r, func() bool { return !c.locks[it.Stack] }, func() { c.locks[it.Stack] = true; c.touched[it.Stack]++ }) {
 			break
 		}
 		t := time.Now()
+		c.mu.Lock()
+		was := c.touched[it.Stack]
+		c.mu.Unlock()
 		ok := c.item(r, it)
 		c.mu.Lock()
-		delete(c.locks, it.Stack)
-		it.Seconds = float64(time.Since(t).Milliseconds()/100) / 10
+		delete(c.locks, it.Stack) // from here on the user can stop it again
 		it.Rows = map[string]string{}
+		c.changed()
+		c.mu.Unlock()
+		if ok && starts(j.Action) {
+			c.step(it, "Checking that it stays up")
+			ok = c.staysUp(r.ctx, it, was, 1500*time.Millisecond)
+		}
+		if ok {
+			c.step(it, map[string]string{"start": "Started", "stop": "Stopped", "restart": "Restarted", "down": "Deleted", "deploy": "Started again", "update": "Updated", "undo": "Update undone"}[j.Action])
+		}
+		c.mu.Lock()
+		it.Seconds = float64(time.Since(t).Milliseconds()/100) / 10
 		switch {
 		case ok:
 			it.State, it.P = "done", 1
@@ -235,8 +248,8 @@ func (c *Core) work(r *run) {
 		}
 		c.changed()
 		c.mu.Unlock()
-		if ok && (j.Action == "start" || j.Action == "deploy" || j.Action == "update" || j.Action == "undo") {
-			go c.lateCrash(j, it, t)
+		if ok && starts(j.Action) {
+			go c.lateCrash(j, it, was)
 		}
 	}
 	if h {
@@ -393,13 +406,6 @@ func (c *Core) item(r *run, it *Item) bool {
 	if action == "undo" {
 		c.undone(st)
 	}
-	if action == "start" || action == "deploy" || action == "update" || action == "undo" {
-		c.step(it, "Checking that it stays up")
-		if !c.staysUp(r.ctx, st, it, 1500*time.Millisecond) {
-			return false
-		}
-	}
-	c.step(it, map[string]string{"start": "Started", "stop": "Stopped", "restart": "Restarted", "down": "Deleted", "deploy": "Started again", "update": "Updated", "undo": "Update undone"}[action])
 	return true
 }
 
@@ -463,11 +469,15 @@ func (c *Core) failed(it *Item, p *progress, canceled bool) {
 
 // ---- did it stay up ----
 
-func (c *Core) dead(st Stack, it *Item) (Container, bool) {
+func (c *Core) dead(it *Item) (Container, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	st := c.stacks[it.Stack]
+	if st == nil {
+		return Container{}, false
+	}
 	for _, v := range c.hosts["local"].containers {
-		if v.Project != st.Project || v.oneoff || v.Service == "" || len(it.Services) > 0 && !slices.Contains(it.Services, v.Service) {
+		if v.Project != st.res.Project || v.oneoff || v.Service == "" || len(it.Services) > 0 && !slices.Contains(it.Services, v.Service) {
 			continue
 		}
 		t, _ := time.Parse(time.RFC3339Nano, v.FinishedAt)
@@ -478,14 +488,28 @@ func (c *Core) dead(st Stack, it *Item) (Container, bool) {
 	return Container{}, false
 }
 
-func (c *Core) staysUp(ctx context.Context, st Stack, it *Item, d time.Duration) bool {
+// staysUp is also true once someone else, such as the user, does something with the stack: then a stop is no crash.
+func (c *Core) staysUp(ctx context.Context, it *Item, was int, d time.Duration) bool {
 	for end := time.Now().Add(d); time.Now().Before(end) && ctx.Err() == nil; time.Sleep(150 * time.Millisecond) {
-		if v, bad := c.dead(st, it); bad {
+		if c.left(it, was) {
+			return true
+		}
+		if v, bad := c.dead(it); bad {
 			c.crashed(it, v)
 			return false
 		}
 	}
 	return true
+}
+
+func (c *Core) left(it *Item, was int) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.touched[it.Stack] != was || c.stacks[it.Stack] == nil
+}
+
+func starts(action string) bool {
+	return action == "start" || action == "deploy" || action == "update" || action == "undo"
 }
 
 func (c *Core) crashed(it *Item, v Container) {
@@ -499,22 +523,13 @@ func (c *Core) crashed(it *Item, v Container) {
 }
 
 // lateCrash looks a little longer. If it stops after all, the report says so.
-func (c *Core) lateCrash(j *Job, it *Item, _ time.Time) {
-	s := c.Snapshot()
-	st, ok := s.Stacks[it.Stack]
-	if !ok {
-		return
-	}
-	time.Sleep(500 * time.Millisecond)
-	for range 32 {
+func (c *Core) lateCrash(j *Job, it *Item, was int) {
+	for range 34 {
 		time.Sleep(250 * time.Millisecond)
-		c.mu.Lock()
-		busy := c.locks[it.Stack]
-		c.mu.Unlock()
-		if busy || c.ctx.Err() != nil {
+		if c.ctx.Err() != nil || c.left(it, was) {
 			return
 		}
-		if v, bad := c.dead(st, it); bad {
+		if v, bad := c.dead(it); bad {
 			c.crashed(it, v)
 			c.mu.Lock()
 			it.State = "failed"

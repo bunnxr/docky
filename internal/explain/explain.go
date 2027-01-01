@@ -20,6 +20,8 @@ var (
 	inUse      = regexp.MustCompile(`(?:failed to bind host port|listen tcp\S*) \S*?:(\d+)(?:/\w+)?: (?:bind: )?address already in use`)
 	tag        = regexp.MustCompile(`(?:failed to resolve reference "([^"]+)".*not found|manifest for (\S+) not found|(\S+): not found: manifest unknown)`)
 	denied     = regexp.MustCompile(`pull access denied for ([^\s,]+)`)
+	variable   = regexp.MustCompile(`required variable (\w+) is missing a value`)
+	envFile    = regexp.MustCompile(`env file (\S+) not found`)
 	network    = regexp.MustCompile(`network (\S+) declared as external, but could not be found`)
 	name       = regexp.MustCompile(`The container name "/?([^"]+)" is already in use`)
 	program    = regexp.MustCompile(`exec: "([^"]+)": (?:executable file not found in \$PATH|stat \S+: no such file or directory)`)
@@ -49,6 +51,12 @@ func Failure(text string, owner func(port string) string) *Reason {
 	}
 	if m := tag.FindStringSubmatch(text); m != nil {
 		return &Reason{Kind: "image", Title: m[1] + m[2] + m[3] + " does not exist", Fix: "Check the name and the version after the colon."}
+	}
+	if m := variable.FindStringSubmatch(text); m != nil {
+		return &Reason{Kind: "variable", Title: m[1] + " has no value", Fix: "Set it in a file called .env next to the compose file, like " + m[1] + "=something."}
+	}
+	if m := envFile.FindStringSubmatch(text); m != nil {
+		return &Reason{Kind: "path", Title: "The env file " + m[1] + " does not exist", Fix: "Make the file, or take env_file out of the compose file."}
 	}
 	if m := network.FindStringSubmatch(text); m != nil {
 		return &Reason{Kind: "network", Title: "The network " + m[1] + " does not exist yet", Fix: "Make it on the server with: docker network create " + m[1]}

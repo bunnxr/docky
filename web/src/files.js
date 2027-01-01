@@ -13,7 +13,7 @@ export function mountFiles(pane, st) {
   const at = `stacks/${q(st.id)}`, drafts = (st.drafts ??= new Map()), main = st.file; // path -> { text, hash, eol }
   const open = (st.open ??= new Set()), lists = new Map(), isC = (p) => p === main;
   let cur = null, file = null, ed = null, off = false, turn = 0, seen = st.edited;
-  pane.innerHTML = `<div class="tree"><div class="treehead"><code>${esc(dir(st))}</code><button class="ib" data-new aria-label="New file" title="New file">${icon('plus')}</button></div><ul></ul></div>
+  pane.innerHTML = `<div class="tree"><div class="treehead"><code title="${esc(dir(st))}">&lrm;${esc(dir(st))}</code><button class="ib" data-new aria-label="New file" title="New file">${icon('plus')}</button></div><ul></ul></div>
     <div class="edit"><div class="edhead"><code data-path></code><button class="link" data-hist aria-haspopup="menu" aria-expanded="false" hidden>History</button><button class="link" data-ren hidden>Rename</button><button class="link" data-del hidden>Delete</button></div><div class="edhost"></div><div class="edfoot"><button class="problem" data-prob></button><button class="btn sm" data-dep>Start</button><button class="btn primary sm" data-save>Save</button></div></div>`;
   const tree = $('.tree ul', pane), save = $('[data-save]', pane), prob = $('[data-prob]', pane), dep = $('[data-dep]', pane), hist = $('[data-hist]', pane), host = $('.edhost', pane);
   const bad = (e) => toast(e.message, { bad: true });

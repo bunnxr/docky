@@ -598,6 +598,9 @@ func (c *Core) Act(ctx context.Context, hostID, id, verb string, force bool) err
 	}
 	c.mu.Lock()
 	busy := v.Stack != "" && c.locks[v.Stack]
+	if !busy && v.Stack != "" {
+		c.touched[v.Stack]++
+	}
 	c.mu.Unlock()
 	if busy {
 		return fail("busy", "Docky is still working on %s.", v.Stack)

@@ -443,6 +443,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 14px; padding
 [data-mast=line] #top nav { margin-left: 14px; }
 [data-mast=tall] .page { padding-top: 0; } [data-mast=tall] .page.full { height: auto; min-height: 560px; } [data-mast=tall] .newp .ncols { min-height: 420px; }
 @media (max-width: 720px) {
+  .rhead { flex-wrap: wrap; gap: 4px 22px; } .rhead span { width: 100%; } .rhead .link { white-space: nowrap; }
   [data-mast=tall] .bar { gap: 18px; padding-block: 26px 22px; }
   [data-mast=tall] .brand { font-size: clamp(60px, 19vw, 84px); }
   [data-mast=tall] .nav { padding: 11px 24px 11px 0; font-size: 13px; }
