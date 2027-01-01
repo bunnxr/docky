@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // A new stack, from an empty compose file or from a docker run command
 import { $, $$, esc, icon, toast } from './ui.js';
 import { api, app, q, findStack } from './store.js';

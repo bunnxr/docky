@@ -1,3 +1,5 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
+
 // Package store keeps Docky's own data in one JSON file.
 package store
 

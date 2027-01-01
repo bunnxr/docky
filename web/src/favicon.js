@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // The tab icon laughs: the bar-drawn skull (public/favicon.svg) throws its
 // jaw wide open in a "ha-ha-ha", eyes squeezed shut, head rocking side to
 // side, then rests a while.

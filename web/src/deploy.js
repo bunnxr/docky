@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // The report of an update that runs, or of the last one
 import { $, $$, esc, icon, spin, patch, toast } from './ui.js';
 import { jobs, findStack, api } from './store.js';

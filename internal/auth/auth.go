@@ -1,3 +1,5 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
+
 // Package auth is the login: one password, a key for each browser tab and a limit on guesses.
 package auth
 

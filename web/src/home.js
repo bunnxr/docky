@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // The list of everything
 import { $, $$, esc, icon, spin, pop, closePop, mb, patch, patchList, toast } from './ui.js';
 import { api, app, hosts, allStacks, findStack, connected } from './store.js';

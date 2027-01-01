@@ -1,3 +1,5 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
+
 // Package compose reads compose files and runs the compose program.
 package compose
 

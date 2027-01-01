@@ -1,3 +1,5 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
+
 // Package files reads and writes files inside the docker folder, and nowhere else.
 package files
 

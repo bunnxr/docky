@@ -1,3 +1,5 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
+
 // Package leftover finds and frees what Docker's own clean-up does not see: leases of containers that
 // are gone, and container logs. It runs inside a short-lived helper container, started by Docky from its
 // own image, because Docky itself has neither containerd's socket nor Docker's folder.

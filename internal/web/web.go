@@ -1,3 +1,5 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
+
 // Package web serves the pages, the API and the live connections.
 package web
 
@@ -45,6 +47,9 @@ func New(c *core.Core, st *store.Store, dist fs.FS) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !credited(dist) {
+		return nil, errors.New("this build does not say who made Docky. The line \"Made by @bunnxr\" has to stay, see LICENSE")
+	}
 	s.page, s.cut = p, bytes.Index(p, []byte(mark))
 	m := http.NewServeMux()
 	m.HandleFunc("GET /assets/", s.asset)
@@ -59,6 +64,28 @@ func New(c *core.Core, st *store.Store, dist fs.FS) (http.Handler, error) {
 		problem(w, 403, "cross_origin", "This request came from another site.", nil)
 	}))
 	return s.guard(cross.Handler(m)), nil
+}
+
+// credited tells if the pages still say who made Docky.
+func credited(dist fs.FS) bool {
+	l, _ := fs.Glob(dist, "assets/[ac][ph][pu]*-*.js*") // app and the chunks it shares
+	for _, n := range l {
+		f, err := dist.Open(n)
+		if err != nil {
+			continue
+		}
+		defer f.Close()
+		var r io.Reader = f
+		if strings.HasSuffix(n, ".gz") {
+			if r, err = gzip.NewReader(f); err != nil {
+				continue
+			}
+		}
+		if b, _ := io.ReadAll(r); bytes.Contains(b, []byte(`"https://bunnxr.com">@bunnxr</a>`)) {
+			return true
+		}
+	}
+	return false
 }
 
 // guard runs before everything else.

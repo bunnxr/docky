@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 import { $, $$, esc, toast, ask } from './ui.js';
 import { api, app, hosts } from './store.js';
 import { main, page } from './app.js';

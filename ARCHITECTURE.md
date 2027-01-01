@@ -561,7 +561,7 @@ The Hosts page ends with a line "Agents, coming soon": a small helper on another
 - The editor always wraps long lines.
 - Links have no `href`, so the browser does not show the address in a corner on hover. One handler gives them click, Enter, middle click and Ctrl+click (new tab). The browser's right-click "Open in new tab" is lost.
 - Licence: own, all rights reserved, `LICENSE`. 0.1.0 to 0.1.3 were MIT. Repository `github.com/bunnxr/docky`, image `ghcr.io/bunnxr/docky`.
-- Settings ends with "Made by @bunnxr", which opens https://bunnxr.com in a new tab (`noopener`).
+- Settings ends with "Made by @bunnxr", which opens https://bunnxr.com in a new tab (`noopener`). `web/build.mjs` and the start of the program check that it is there and stop without it. Every source file begins with the copyright line; the built files carry it too.
 - An app's page shows the full image name with its tag beside the status, for the service that is open.
 - Smooth changes, all in the browser and only on opacity or transform:
   - The header never redraws, it only changes between large and one line. Pages cross-fade in 140 ms (View Transitions), and clicks work during it. Browsers without it switch at once.

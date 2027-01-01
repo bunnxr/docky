@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // What the server knows, as the pages use it. The server sends its state with the page and
 // then only what changed; here that becomes machines > stacks > services, in the same objects each time.
 const first = JSON.parse(document.getElementById('docky')?.textContent ?? '{"auth":"login"}');

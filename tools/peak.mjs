@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // Makes web/src/peak.js, the dots of the mountain on the login page:  JS=web/src/peak.js node tools/peak.mjs 4 /tmp/peak.png
 // 4 picks the landscape. The png is only a preview. Docky itself never runs this.
 import zlib from 'node:zlib'; import fs from 'node:fs';

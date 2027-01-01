@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // Login, and the first visit where the password is chosen
 import { $, esc } from './ui.js';
 import { api } from './store.js';

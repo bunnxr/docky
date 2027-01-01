@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // One container: logs, shell and files, with its state on top
 import { $, $$, esc, icon, mb, patch } from './ui.js';
 import { findStack, q } from './store.js';

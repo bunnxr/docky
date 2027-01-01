@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // Finds the level of a log line with fixed rules. What no rule knows gets no level: nothing is guessed.
 const words = { error: 'error', err: 'error', e: 'error', fatal: 'error', ftl: 'error', critical: 'error', crit: 'error', crt: 'error', panic: 'error', alert: 'error', emerg: 'error', emergency: 'error', severe: 'error', fail: 'error', warning: 'warn', warn: 'warn', wrn: 'warn', w: 'warn', info: 'info', inf: 'info', i: 'info', information: 'info', notice: 'info', log: 'info', debug: 'debug', dbg: 'debug', d: 'debug', trace: 'debug', trc: 'debug', verbose: 'debug', vrb: 'debug', fine: 'debug' };
 const ansi = /\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])/g;

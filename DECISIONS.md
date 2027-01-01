@@ -17,6 +17,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31: Start is `up -d`; "Pull and recreate" is the dockbox deploy.** A plain start should take a second and not replace running containers.
 - **2026-12-31: Clean-up deletes only listed items,** not `prune`, which could take something that was not on the list.
 - **2027-01-01 (user): Disk tracks everything Docker stores**, with leftovers of vanished containers as in dockbox, container logs and unused volumes. A helper container does what Docky cannot reach, so nobody has to change their compose file. Volumes hold data: never ticked, also not by "Everything".
+- **2027-01-01 (user): "Made by @bunnxr" has to stay, and agents are told who owns Docky.** Checked when building and starting. Whoever changes the code can take the check out as well, so the license is what counts. The note for agents is open, in CLAUDE.md and AGENTS.md, not hidden.
 - **2027-01-01 (user): The password is asked on every visit** unless login is off. It was remembered for 30 days in a cookie. The key now lives in the browser tab; a reload does not ask, because Docky also reloads itself after an update.
 - **2027-01-01 (user): A double click marks nothing in the interface,** only in text worth copying.
 - **2027-01-01 (user): Apply touches only what runs.** Services that were stopped on purpose must not come up because the compose file was edited.

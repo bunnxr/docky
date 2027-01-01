@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 import { esc } from './ui.js';
 
 // "5 min", "3 h", "12 d" since a time

@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // node --test web/src
 import test from 'node:test';
 import assert from 'node:assert/strict';

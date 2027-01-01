@@ -1,3 +1,5 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
+
 // Package explain says in plain words why something did not start.
 // Fixed rules on Docker's own text. What no rule knows is not guessed.
 package explain

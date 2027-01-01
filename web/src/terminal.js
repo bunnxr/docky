@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // The shell of a container
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';

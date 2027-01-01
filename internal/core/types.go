@@ -1,3 +1,5 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
+
 // Package core holds what Docky knows: hosts, stacks, containers and jobs. It keeps that
 // current and tells the open pages what changed.
 package core

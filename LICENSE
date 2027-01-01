@@ -11,6 +11,9 @@ beforehand. Being able to see the source code is not a permission. The only
 exceptions are rights that the law or the terms of service of the site hosting
 this repository give and that cannot be taken away here.
 
+The line "Made by @bunnxr" with its link, and the copyright notices in the
+files, may not be removed, changed or hidden.
+
 Parts made by others, such as Docker Compose, CodeMirror, xterm.js and the
 Go packages and fonts Docky uses, stay under their own licenses.
 

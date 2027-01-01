@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // What Docker stores on a machine, and cleaning it up
 import { $, $$, esc, icon, spin, mb, plain, toast, ask } from './ui.js';
 import { api, hosts } from './store.js';

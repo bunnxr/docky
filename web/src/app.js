@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // The start: which page is open, and what every page shares
 import { $, $$, closePop, swap } from './ui.js';
 import { authState, begin, onChange, onFigures } from './store.js';

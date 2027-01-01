@@ -1,3 +1,5 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
+
 // Package engine talks to a Docker Engine. It is a small client for the calls Docky
 // needs, so the program stays small and nothing it does not use runs.
 package engine

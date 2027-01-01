@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // What a stack or a container is doing, and everything that can be done to it
 import { $, $$, esc, icon, spin, toast, ask, pop, closePop, bubble, mb, rate, pct, calm } from './ui.js';
 import { api, q, app, busy, takeJob, finished, dismiss, findStack, figure, hosts } from './store.js';

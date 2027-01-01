@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // The files of a stack
 import { $, $$, esc, icon, spin, toast, ask, menu } from './ui.js';
 import { api, q, findStack } from './store.js';

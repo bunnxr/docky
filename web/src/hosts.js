@@ -1,3 +1,4 @@
+// Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // The machines Docky looks after
 import { $, esc, icon, spin, ask } from './ui.js';
 import { api, hosts } from './store.js';
