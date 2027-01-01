@@ -9,6 +9,10 @@ node_modules/
 compose.override.yml
 *.log
 
+# notes for working on it: they stay on this machine
+/*.md
+!/README.md
+
 # editors and systems
 .vscode/
 .idea/

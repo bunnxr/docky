@@ -83,4 +83,4 @@ To update Docky: `docker compose pull && docker compose up -d`.
 - Services with `build:` have to be built on the server first.
 - Deleting a container never deletes its folder or volumes. The bin of an inactive one does delete its folder, after a second click.
 
-How it works inside: [ARCHITECTURE.md](ARCHITECTURE.md). [License](LICENSE): all rights reserved.
+[License](LICENSE): all rights reserved.

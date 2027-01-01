@@ -11,7 +11,7 @@ import (
 	"github.com/bunnxr/docky/internal/explain"
 )
 
-// These are the shapes the frontend gets. ARCHITECTURE.md section 3 describes them.
+// These are the shapes the frontend gets.
 
 type State struct {
 	Boot       string               `json:"boot"`
