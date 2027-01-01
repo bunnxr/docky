@@ -36,13 +36,13 @@ func TestNothingOutsideTheFolder(t *testing.T) {
 		if _, err := f.Write("web", p, "x", "", "", false); err == nil {
 			t.Errorf("wrote %q", p)
 		}
-		if f.Create("web", p+"2", "file", "x") == nil {
+		if _, err := f.MakeDir("web", p+"2"); err == nil {
 			t.Errorf("created %q", p)
 		}
-		if f.Rename("web", "compose.yml", p+"3") == nil {
+		if _, err := f.Move("web", "compose.yml", p+"3", false, ""); err == nil {
 			t.Errorf("moved to %q", p)
 		}
-		if f.Delete("web", p, false) == nil {
+		if _, err := f.Bin("web", p, ""); err == nil {
 			t.Errorf("deleted %q", p)
 		}
 	}
@@ -55,7 +55,7 @@ func TestNothingOutsideTheFolder(t *testing.T) {
 		}
 	}
 	// deleting a link leaves what it points to
-	if err := f.Delete("web", "abs", true); err != nil {
+	if _, err := f.Bin("web", "abs", ""); err != nil {
 		t.Error(err)
 	}
 	if b, _ := os.ReadFile(out + "/secret"); string(b) != "secret" {

@@ -1,8 +1,9 @@
 // Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // The files of a stack
-import { $, $$, esc, icon, spin, toast, ask, menu } from './ui.js';
-import { api, q, findStack } from './store.js';
+import { $, esc, icon, toast, ask, menu } from './ui.js';
+import { api, q } from './store.js';
 import { act, job, startHere, dir, canStop } from './stack.js';
+import { mountTree } from './tree.js';
 import { createEditor, kindOf } from './editor.js';
 import { diff, diffHtml, when } from './format.js';
 
@@ -12,31 +13,16 @@ export function mountFiles(pane, st) {
     return null;
   }
   const at = `stacks/${q(st.id)}`, drafts = (st.drafts ??= new Map()), main = st.file; // path -> { text, hash, eol }
-  const open = (st.open ??= new Set()), lists = new Map(), isC = (p) => p === main;
+  const isC = (p) => p === main;
   let cur = null, file = null, ed = null, off = false, turn = 0, seen = st.edited;
-  pane.innerHTML = `<div class="tree"><div class="treehead"><code title="${esc(dir(st))}">&lrm;${esc(dir(st))}</code><button class="ib" data-new aria-label="New file" title="New file">${icon('plus')}</button></div><ul></ul></div>
+  pane.innerHTML = `<div class="tree"><div class="treehead"><code title="${esc(dir(st))}">&lrm;${esc(dir(st))}</code><button class="ib" data-up aria-label="Upload files" title="Upload files. You can also paste them or drop them here">${icon('arru')}</button><button class="ib" data-new aria-label="New file" title="New file">${icon('plus')}</button></div><ul></ul><p class="upl" hidden><span></span><button class="link">Cancel</button></p></div>
     <div class="edit"><div class="edhead"><code data-path></code><button class="link" data-hist aria-haspopup="menu" aria-expanded="false" hidden>History</button><button class="link" data-ren hidden>Rename</button><button class="link" data-del hidden>Delete</button></div><div class="edhost"></div><div class="edfoot"><button class="problem" data-prob></button><button class="btn sm" data-dep>Start</button><button class="btn primary sm" data-save>Save</button></div></div>`;
-  const tree = $('.tree ul', pane), save = $('[data-save]', pane), prob = $('[data-prob]', pane), dep = $('[data-dep]', pane), hist = $('[data-hist]', pane), host = $('.edhost', pane);
+  const save = $('[data-save]', pane), prob = $('[data-prob]', pane), dep = $('[data-dep]', pane), hist = $('[data-hist]', pane), host = $('.edhost', pane);
   const bad = (e) => toast(e.message, { bad: true });
   const saved = (p) => toast(`saved ${dir(st)}/${p}`, st.self || !st.services.some(canStop) ? {} : isC(p) ? { action: ['Apply', startApply] } : { action: ['Restart to apply', () => act('restart', st)] });
   // "Start" brings what runs in line with the file, so it also works when everything is up
   const startApply = () => job('apply', [{ stack: st.id, services: [] }]).catch(bad);
 
-  const drawTree = () => {
-    const rows = (p) => {
-      const l = lists.get(p);
-      if (!l) return `<li class="dir"><span>${spin}</span></li>`;
-      const es = [...l.entries].sort((a, b) => (a.type === 'dir') - (b.type === 'dir') || (b.name === main && !p) - (a.name === main && !p) || a.name.localeCompare(b.name));
-      return es.map((e) => {
-        const full = p ? `${p}/${e.name}` : e.name, n = esc(full);
-        if (e.type === 'dir') return `<li class="dir"><button data-d="${n}" aria-expanded="${open.has(full)}">${icon('folder')}<span>${esc(e.name)}</span></button>${open.has(full) ? `<ul>${rows(full)}</ul>` : ''}</li>`;
-        return `<li><button data-f="${n}" ${full === cur ? 'aria-current="true"' : ''} ${e.type === 'file' ? '' : 'disabled title="A link or a special file"'}>${icon('file')}<span>${esc(e.name)}</span>${drafts.has(full) ? '<i class="dirty" title="Not saved"></i>' : ''}</button></li>`;
-      }).join('') + (l.truncated ? '<li class="dir"><span>Only the first 1000 are shown</span></li>' : '') + (!es.length && p ? '<li class="dir"><span>Empty</span></li>' : '');
-    };
-    tree.innerHTML = rows('');
-  };
-  const list = async (p = '') => { try { lists.set(p, await api('GET', `${at}/files?path=${q(p)}`)); } catch (e) { lists.set(p, { entries: [] }); if (p) { open.delete(p); bad(e); } } if (!off) drawTree(); };
-  const relist = () => Promise.all(['', ...open].map(list));
   const state = () => {
     const ps = ed?.problems ?? [], b = ps[0], dirty = drafts.has(cur), c = cur !== null && isC(cur), note = ed?.notes[0];
     save.hidden = !file; save.disabled = !dirty || !!b || (kindOf(cur ?? '') === 'compose' && ed?.waiting);
@@ -49,7 +35,7 @@ export function mountFiles(pane, st) {
   const openFile = async (p, focus) => {
     const n = ++turn;
     cur = p; file = null;
-    drawTree();
+    tree.draw();
     $('[data-path]', pane).textContent = p;
     hist.hidden = true;
     for (const b of [$('[data-ren]', pane), $('[data-del]', pane)]) b.hidden = isC(p);
@@ -64,7 +50,7 @@ export function mountFiles(pane, st) {
     const made = await createEditor(box, {
       text: d?.text ?? f.content, kind: kindOf(p), label: p, onSave: () => save.click(),
       check: isC(p) ? (text) => api('POST', 'validate', { name: st.id, path: p, content: text }).then((r) => r.problems) : null,
-      onChange: (text) => { if (n !== turn || !file) return; const had = drafts.has(p); if (text === file.content) drafts.delete(p); else drafts.set(p, { text, hash: drafts.get(p)?.hash ?? file.hash }); if (had !== drafts.has(p)) drawTree(); state(); },
+      onChange: (text) => { if (n !== turn || !file) return; const had = drafts.has(p); if (text === file.content) drafts.delete(p); else drafts.set(p, { text, hash: drafts.get(p)?.hash ?? file.hash }); if (had !== drafts.has(p)) tree.draw(); state(); },
     });
     if (off || n !== turn) return made.destroy();
     ed = made; state();
@@ -77,7 +63,7 @@ export function mountFiles(pane, st) {
       const r = await api('PUT', `${at}/file`, { path: p, content: text, hash, eol: file.eol });
       file = { ...file, content: text, hash: r.hash };
       if (ed?.text === text) drafts.delete(p); else drafts.set(p, { text: ed.text, hash: r.hash });
-      drawTree(); state(); versions(p); saved(p);
+      tree.changed(p); tree.draw(); state(); versions(p); saved(p);
       return true;
     } catch (e) {
       if (e.code !== 'changed_on_disk') { bad(e); return false; }
@@ -100,39 +86,21 @@ export function mountFiles(pane, st) {
   };
   dep.onclick = () => (st.services.some(canStop) ? startApply() : startHere(st));
   prob.onclick = () => { const p = ed?.problems[0] ?? ed?.notes[0]; if (p?.line) ed.goto(p.line); };
-  tree.onclick = (e) => {
-    const d = e.target.closest('[data-d]'), b = e.target.closest('[data-f]');
-    if (d) { const p = d.dataset.d; if (open.delete(p)) return drawTree(); open.add(p); drawTree(); return list(p); }
-    if (b && b.dataset.f !== cur) openFile(b.dataset.f, matchMedia('(hover: hover)').matches);
+  $('[data-ren]', pane).onclick = () => tree.rename(cur);
+  $('[data-del]', pane).onclick = () => tree.remove([cur]);
+  // Takes what is on the disk now, unless you are editing it
+  const recheck = async () => {
+    if (!file || drafts.has(cur)) return;
+    const p = cur, f = await api('GET', `${at}/file?path=${q(p)}`).catch(() => null);
+    if (f && p === cur && !drafts.has(p) && f.hash !== file.hash && ed) { file = f; ed.text = f.content; }
   };
-  const nameOk = (d) => { const n = d.n.trim(); return !n ? 'Give it a name.' : /(^|\/)\.\.?(\/|$)|^\/|\/$|\/\//.test(n) ? 'Write it like app.conf or config/app.conf.' : ''; };
-  const openDirs = (p) => { const l = p.split('/').slice(0, -1); l.forEach((_, i) => open.add(l.slice(0, i + 1).join('/'))); };
-  $('[data-new]', pane).onclick = async () => {
-    const d = await ask({ title: 'New file', body: `<label class="field"><span>Name</span><input name="n" placeholder="config/app.conf" autocomplete="off" autocapitalize="off" spellcheck="false"></label><p class="hint">In ${esc(dir(st))}/. A / makes a folder.</p>`, ok: 'Create', check: nameOk, send: (x) => api('POST', `${at}/files`, { path: x.n.trim(), type: 'file', content: '' }) });
-    if (d) { const n = d.n.trim(); openDirs(n); await relist(); openFile(n, true); }
-  };
-  $('[data-ren]', pane).onclick = async () => {
-    const was = cur, d = await ask({ title: 'Rename file', body: `<label class="field"><span>Name</span><input name="n" value="${esc(was)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`, ok: 'Rename', check: nameOk, send: (x) => (x.n.trim() === was ? Promise.resolve() : api('POST', `${at}/files/rename`, { from: was, to: x.n.trim() })) });
-    const n = d?.n.trim();
-    if (!n || n === was) return;
-    if (drafts.has(was)) { drafts.set(n, drafts.get(was)); drafts.delete(was); }
-    openDirs(n); await relist(); openFile(n);
-  };
-  $('[data-del]', pane).onclick = async () => {
-    const p = cur;
-    if (!(await ask({ title: `Delete ${esc(p)}?`, body: '<p>The file is erased from the folder. It cannot be undone.</p>', cmd: `rm ${dir(st)}/${p}`, ok: 'Delete', danger: true, send: () => api('DELETE', `${at}/files`, { path: p, recursive: false }) }))) return;
-    drafts.delete(p);
-    await relist(); openFile(main);
-  };
-  relist(); openFile(main);
+  const tree = mountTree(pane, st, { main, cur: () => cur, drafts, open: openFile, recheck });
+  tree.relist(); openFile(main);
   // Files that change outside Docky show up by themselves, unless you are editing them
   const watch = setInterval(async () => {
     if (st.edited === seen) return state();
     seen = st.edited;
-    relist();
-    if (!file || drafts.has(cur)) return;
-    const p = cur, f = await api('GET', `${at}/file?path=${q(p)}`).catch(() => null);
-    if (f && p === cur && !drafts.has(p) && f.hash !== file.hash && ed) { file = f; ed.text = f.content; }
+    tree.relist(); recheck();
   }, 700);
-  return () => { off = true; clearInterval(watch); ed?.destroy(); };
+  return () => { off = true; clearInterval(watch); tree.close(); ed?.destroy(); };
 }

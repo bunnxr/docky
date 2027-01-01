@@ -1,6 +1,6 @@
 // Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // The list of everything
-import { $, $$, esc, icon, spin, pop, closePop, mb, patch, patchList, toast } from './ui.js';
+import { $, $$, esc, icon, spin, pop, holdMenu, closePop, mb, patch, patchList, toast } from './ui.js';
 import { api, app, hosts, allStacks, findStack, connected } from './store.js';
 import { act, armed, deleteFolder, dir, rowMenu, runBox, outEnd, paintLive, portsHtml, status, dotState, flag, warning, isUp, canStop, cname, link, hostBtn, hostMenu, job } from './stack.js';
 import { when } from './format.js';
@@ -138,52 +138,12 @@ export function home() {
     const r = e.target.closest('.row:not(.th)');
     if (r && !e.target.closest('a,button') && !getSelection().toString()) $('.name', r).click();
   };
-  // A row's menu: hold the right button (or the menu key) on a PC, hold on a phone. iPhones send no contextmenu event, so the hold is timed here.
   const openMenu = (row, x, y, touch, key) => {
     const n = $('.name', row), b = row.getBoundingClientRect();
     if (key || y < b.top || y > b.bottom || !x) { const q = n.getBoundingClientRect(); x = q.left + 40; y = q.top; }
     return rowMenu(n, ...of(row.dataset.k), { x, y, touch, key });
   };
-  const rowAt = (e) => e.target.closest('.row:not(.th, .inact)');
-  let hold = 0, held = false, from, press, slide;
-  const drop = () => { clearTimeout(hold); press?.classList.remove('press'); press = null; };
-  const holdAt = (row, x, y) => { drop(); held = true; slide = openMenu(row, x, y, true); };
-  const isRight = (e) => e.pointerType === 'mouse' && (e.button === 2 || (e.button === 0 && e.ctrlKey && /Mac/.test(navigator.platform)));
-  // A right click does nothing, only holding does. Here: the menu key, and Android's own hold.
-  table.oncontextmenu = (e) => {
-    const row = rowAt(e);
-    if (!row) return;
-    e.preventDefault();
-    if (held) return;
-    if (e.pointerType === 'touch') holdAt(row, e.clientX, e.clientY);
-    else if (!e.pointerType && e.button !== 2 && !e.ctrlKey) openMenu(row, 0, 0, false, true);
-  };
-  table.onpointerdown = (e) => {
-    if (!e.isPrimary) return;
-    drop(); held = false; slide = null;
-    const row = rowAt(e), mouse = isRight(e);
-    if (!row || !(mouse || e.pointerType === 'touch')) return;
-    from = e; press = row;
-    row.classList.add('press');
-    if (mouse) table.setPointerCapture(e.pointerId);
-    hold = setTimeout(() => {
-      if (!row.isConnected) return drop();
-      if (!mouse) return holdAt(row, from.clientX, from.clientY);
-      drop(); slide = openMenu(row, from.clientX, from.clientY);
-    }, mouse ? 200 : 380);
-  };
-  table.onpointermove = (e) => {
-    if (!from || !e.isPrimary || !(slide || press)) return;
-    if (press && e.pointerType === 'mouse') { from = e; return; } // the bubble opens where the mouse is by then
-    if (Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < 10) return;
-    if (slide) slide.move(e.clientX, e.clientY); else if (!held) drop();
-  };
-  table.onpointerup = (e) => { if (!e.isPrimary) return; drop(); const s = slide; slide = null; s?.up(); };
-  table.onpointercancel = () => { drop(); slide = null; };
-  // the list stays still while the finger slides over the bubble
-  table.addEventListener('touchmove', (e) => { if (held && e.cancelable) e.preventDefault(); }, { passive: false });
-  // letting go after a hold is not a tap
-  table.addEventListener('click', (e) => { if (held && e.detail) { held = false; e.preventDefault(); e.stopPropagation(); } }, true);
+  holdMenu(table, (e) => e.target.closest('.row:not(.th, .inact)'), openMenu);
   // arrow keys walk the rows
   table.onkeydown = (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

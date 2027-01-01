@@ -11,6 +11,7 @@ A small, fast web app to manage Docker containers and compose files.
 - Live logs, sorted into errors, warnings and info
 - A shell in any container
 - Edit compose and config files, with errors marked while you type
+- Paste, drop, drag and rename files in a stack's folder, with undo
 - Turn a `docker run` command into a compose file
 - See everything Docker keeps on your disk, and clean it up
 - Add other Docker hosts

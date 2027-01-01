@@ -259,12 +259,17 @@ mark { background: #fff; color: var(--bg); border-radius: 2px; }
 .pane.p-files { flex-direction: row; gap: 24px; }
 .tree { width: 214px; flex: none; overflow: auto; margin-left: -10px; }
 .treehead { display: flex; align-items: center; justify-content: space-between; min-height: 34px; padding-left: 10px; color: var(--muted); font-size: 13px; }
-.tree button[data-f], .tree button[data-d], .dir > span { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 0 10px; border-radius: 8px; text-align: left; color: #b6bccb; font-size: 14px; }
-.tree .i { width: 16px; height: 16px; color: var(--muted); } .tree :is([data-f], [data-d]) > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr, .dir > span { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 0 10px; border-radius: 8px; text-align: left; color: #b6bccb; font-size: 14px; }
+.tr { cursor: pointer; } .tree .i { width: 16px; height: 16px; flex: none; color: var(--muted); } .tr > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree [aria-current] { background: var(--card); color: #fff !important; } .dir > ul { padding-left: 16px; } .dir em { margin-left: auto; font-size: 13px; color: var(--muted); }
-@media (hover: hover) { .tree :is([data-f], [data-d]):hover { color: #fff; } }
-.tree button:focus-visible { outline-offset: -2px; }
-.tree button:disabled { opacity: .45; }
+@media (hover: hover) { .tr:hover { color: #fff; } }
+.tr:focus-visible { outline-offset: -2px; } .tr[aria-disabled], .tr.cut { opacity: .45; } .tr.sel { background: #ffffff0a; } .tr.press { background: var(--soft); }
+.mk, .mkd { margin-left: auto; flex: none; } .dir .mk, .mk { font: 500 11.5px var(--display); color: var(--muted); } .mkd { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); } .mk + .dirty { margin-left: 0; }
+.tr.m-new { color: #a9c9b2; } .tr.m-changed { color: #d6c39c; } .tr:is(.m-moved, .m-renamed) { color: #a9bdd9; }
+.tree .over, .tree ul.over { background: #ffffff0d; border-radius: 8px; } .tree .rn.rn { flex: 1; width: 0; min-width: 90px; min-height: 0; height: 24px; padding: 0 6px; margin-left: -6px; outline: 1px solid #ffffff40; border: 0; border-radius: 5px; background: var(--deep); color: #fff; font: inherit; }
+.upl { display: flex; gap: 10px; justify-content: space-between; padding: 8px 10px; color: var(--muted); font-size: 13px; } .upl span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .upl[hidden] { display: none; }
+.ghost { position: fixed; top: -99px; padding: 5px 12px; border-radius: 8px; background: var(--card); font-size: 13px; }
+.tree { display: flex; flex-direction: column; } .tree > ul { flex: 1 0 auto; padding-bottom: 32px; } .treehead code { margin-right: auto; }
 .dirty { width: 7px; height: 7px; border-radius: 50%; background: #fff; margin-left: auto; flex: none; }
 .edit { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .edhead { display: flex; align-items: center; gap: 14px; min-height: 34px; } .edhead code { font-size: 14px; margin-right: auto; }
@@ -366,8 +371,8 @@ details summary { cursor: pointer; color: var(--muted); font-size: 14px; padding
   .stabs { flex-wrap: wrap; gap: 2px; margin: 6px 0 8px; } .mets { width: 100%; flex-wrap: wrap; gap: 4px 14px; } .mets div { gap: 5px; } .mets dd { font-size: 12.5px; min-width: 0 !important; } .mets dt { font-size: 12.5px; }
   .log { grid-template-columns: 4px minmax(0, 1fr); font-size: 12.5px; column-gap: 10px; } .log .lv { grid-row: 1 / span 3; } .log time { font-size: 11.5px; line-height: 1.4; grid-column: 2; } .log .m, .log pre { grid-column: 2; } .count { margin-left: 0; order: 3; }
   .run { width: 100%; }
-  .pane.p-files { flex-direction: column; gap: 6px; } .tree { width: auto; margin: 0 -4px; flex: none; overflow: visible; display: flex; align-items: center; } .treehead { order: 2; padding: 0; } .treehead code { display: none; }
-  .tree > ul { flex: 1; display: flex; overflow-x: auto; scrollbar-width: none; } .tree .dir > span { white-space: nowrap; } .tree .dir > ul { display: flex; padding: 0; } .tree :is([data-f], [data-d]) { width: auto; min-height: 38px; } .tree button[data-f] > span { overflow: visible; }
+  .pane.p-files { flex-direction: column; gap: 6px; } .tree { width: auto; margin: 0 -4px; flex: none; overflow: visible; display: flex; flex-direction: row; align-items: center; } .treehead { order: 2; padding: 0; } .treehead code { display: none; }
+  .tree > ul { flex: 1; display: flex; overflow-x: auto; scrollbar-width: none; } .tree .dir > span { white-space: nowrap; } .tree .dir > ul { display: flex; padding: 0; } .tr { width: auto; min-height: 38px; -webkit-touch-callout: none; } .tr > span { overflow: visible; } .tree > ul { padding: 0; } .upl { position: absolute; }
   .edhead { min-height: 0; } .edhead:not(:has(.link:not([hidden]))) { display: none; } .cm-editor { font-size: 13px; } .cm-editor .cm-lineNumbers .cm-gutterElement { padding-right: 12px; } .edfoot { flex-wrap: wrap; margin-top: 8px; } .edfoot .problem { width: 100%; min-height: 22px; order: -1; } .edfoot .btn { flex: 1; min-height: 40px; }
   .newp { height: auto !important; } .nhead { justify-content: space-between; } .ncols, [data-mode=blank] .ncols { grid-template-columns: 1fr; } .paste { min-height: 250px; font-size: 13px; } .nright .edhost { min-height: 380px; } .newp .folder { width: 100%; } .folder input { flex: 1; } .newp .problem { margin-left: 0; }
   .dkhead { flex-direction: column; gap: 16px; } .srow { grid-template-columns: 1fr 50px 84px 96px; } .irow { grid-template-columns: minmax(0, 1fr) auto 40px; gap: 0 10px; padding: 6px 0; } .irow > span:first-child { grid-column: 1 / -1; grid-row: 1; } .irow > span:nth-child(2) { grid-row: 2; } .irow .n { grid-row: 2; } .irow > :last-child { grid-row: 2; height: 30px; } .irow > span:last-child { display: none; }
@@ -380,7 +385,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 14px; padding
   .row.th { display: none; }
   .row { padding: 6px 12px; } .row.head { min-height: 40px; }
   .row .n, .row .ports, .row .port, .row .ports .dim { line-height: 20px; padding-block: 0; }
-  .tree li { flex: none; }
+  .tree li { flex: none; display: flex; }
   .cmd { white-space: pre; overflow-x: auto; overflow-wrap: normal; scrollbar-width: none; }
   .p-logs .tools .find { width: 100%; } .p-logs .tools .seg { order: 2; flex: 1 1 auto; } .jump { width: 42px; height: 42px; } .p-logs .count { order: 3; } .p-logs .count:empty { display: none; }
 }
@@ -422,7 +427,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 14px; padding
   .p-shell .tools { flex-wrap: nowrap; } .p-shell .run { width: auto; min-width: 0; font-size: 12px; }
   .shead > .link { order: 5; padding-block: 11px; margin: -6px auto -6px -4px; } .shead:has(> .link:not([hidden])) .simg { flex-basis: calc(100% - 90px); }
   .svcs { margin-top: 2px; } .stabs { margin: 0 0 6px; } .tabs a { line-height: 44px; }
-  .tree button[data-f] { min-height: 40px; } .edfoot .problem { min-height: 28px; }
+  .tr { min-height: 40px; } .edfoot .problem { min-height: 28px; }
   :root[data-kb]:has(.snav) :is(#top, .shead, .svcs, .mets, .srun) { display: none; } :root[data-kb] .page.full:has(.snav) { height: var(--vh, 100dvh); padding-bottom: 6px; }
 }
 @media (max-width: 720px), (pointer: coarse) {
@@ -456,7 +461,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 14px; padding
 @media (min-width: 1100px) {
   :root { --name: clamp(76px, 6.8vw, 108px); }
   body:has(#top:not([hidden])) { display: grid; grid-template-columns: calc(var(--pad) + var(--name) * 2.65 + clamp(44px, 4.4vw, 84px)) minmax(0, 1fr); align-items: start; }
-  [data-mast] #top { position: sticky; top: 0; }
+  [data-mast] #top { position: sticky; top: 0; background: none; } /* nothing scrolls under it here, and it would cover the edge of the file list */
   [data-mast] .bar { height: auto; flex-direction: column; align-items: flex-start; gap: 28px; padding: 38px 0 38px var(--pad); }
   [data-mast] .brand { font: 500 var(--name)/.8 var(--display); letter-spacing: -.075em; margin: 0 0 0 -.05em; padding: 0; }
   [data-mast] #top nav { width: auto; margin: 0; } [data-mast] .navs { flex-direction: column; margin: 0; } [data-mast] .nav { padding: 4px 0; line-height: 18px; }

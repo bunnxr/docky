@@ -22,6 +22,19 @@ export async function api(method, path, body) {
   throw new Refused(e, r.status);
 }
 export const q = encodeURIComponent;
+// Sends a file of any size. fetch cannot say how far it is. Gives the promise and a way to stop it.
+export function upload(path, file, step) {
+  const x = new XMLHttpRequest();
+  return [new Promise((ok, no) => {
+    x.open('PUT', `/api/${path}`);
+    if (key) x.setRequestHeader('Docky-Key', key);
+    x.upload.onprogress = (e) => step?.(e.loaded);
+    x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch { /* not ours */ } if (x.status === 200) ok(d); else no(new Refused(d.error ?? { code: 'internal', message: `The server answered ${x.status}` }, x.status)); };
+    x.onerror = () => no(new Refused({ code: 'offline', message: 'The file could not be sent.' }, 0));
+    x.onabort = () => no(Object.assign(new Error('Canceled'), { quiet: true }));
+    x.send(file);
+  }), () => x.abort()];
+}
 
 // ---- the live connection ----
 const heard = new Set();

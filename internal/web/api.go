@@ -16,6 +16,7 @@ import (
 	"github.com/bunnxr/docky/internal/convert"
 	"github.com/bunnxr/docky/internal/core"
 	"github.com/bunnxr/docky/internal/engine"
+	"github.com/bunnxr/docky/internal/files"
 	"github.com/bunnxr/docky/internal/store"
 )
 
@@ -162,36 +163,58 @@ func (s *Server) routes(m *http.ServeMux) {
 		}
 		send(w, 200, map[string]any{"hash": h, "problems": list(ps)})
 	}))
-	m.HandleFunc("POST /api/stacks/{s}/files", f(func(w http.ResponseWriter, r *http.Request, id string) {
-		var in struct{ Path, Type, Content string }
-		if read(w, r, &in) {
-			done(w, c.Files.Create(id, in.Path, in.Type, in.Content))
+	did := func(w http.ResponseWriter, d files.Done, err error) {
+		if err != nil {
+			refuse(w, err)
+			return
 		}
+		send(w, 200, d)
+	}
+	m.HandleFunc("POST /api/stacks/{s}/files", f(func(w http.ResponseWriter, r *http.Request, id string) {
+		var in struct{ Path string }
+		if read(w, r, &in) {
+			d, err := c.Files.MakeDir(id, in.Path)
+			did(w, d, err)
+		}
+	}))
+	m.HandleFunc("PUT /api/stacks/{s}/upload", f(func(w http.ResponseWriter, r *http.Request, id string) {
+		v := r.URL.Query()
+		d, err := c.Upload(id, v.Get("path"), r.Body, r.ContentLength, v.Get("replace") == "1")
+		did(w, d, err)
 	}))
 	m.HandleFunc("POST /api/stacks/{s}/files/rename", f(func(w http.ResponseWriter, r *http.Request, id string) {
+		var in struct {
+			From, To, Prune string
+			Replace         bool
+		}
+		if read(w, r, &in) {
+			d, err := c.MoveFile(id, in.From, in.To, in.Replace, in.Prune)
+			did(w, d, err)
+		}
+	}))
+	m.HandleFunc("POST /api/stacks/{s}/files/copy", f(func(w http.ResponseWriter, r *http.Request, id string) {
 		var in struct{ From, To string }
-		if !read(w, r, &in) {
-			return
+		if read(w, r, &in) {
+			d, err := c.CopyFile(id, in.From, in.To)
+			did(w, d, err)
 		}
-		if in.From == c.Snapshot().Stacks[id].File {
-			problem(w, 400, "bad_path", "The compose file keeps its name.", nil)
-			return
+	}))
+	m.HandleFunc("POST /api/stacks/{s}/files/restore", f(func(w http.ResponseWriter, r *http.Request, id string) {
+		var in struct {
+			Trash, Path string
+			Replace     bool
 		}
-		done(w, c.Files.Rename(id, in.From, in.To))
+		if read(w, r, &in) {
+			d, err := c.RestoreFile(id, in.Trash, in.Path, in.Replace)
+			did(w, d, err)
+		}
 	}))
 	m.HandleFunc("DELETE /api/stacks/{s}/files", f(func(w http.ResponseWriter, r *http.Request, id string) {
-		var in struct {
-			Path      string
-			Recursive bool
+		var in struct{ Path, Prune string }
+		if read(w, r, &in) {
+			d, err := c.BinFile(id, in.Path, in.Prune)
+			did(w, d, err)
 		}
-		if !read(w, r, &in) {
-			return
-		}
-		if strings.TrimPrefix(in.Path, "./") == c.Snapshot().Stacks[id].File {
-			problem(w, 400, "bad_path", "The compose file cannot be deleted here.", nil)
-			return
-		}
-		done(w, c.Files.Delete(id, in.Path, in.Recursive))
 	}))
 	m.HandleFunc("GET /api/stacks/{s}/history", f(func(w http.ResponseWriter, r *http.Request, id string) {
 		send(w, 200, c.Files.Versions(id, r.URL.Query().Get("path")))

@@ -112,7 +112,9 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			}
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+		if !(r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/api/stacks/") && strings.HasSuffix(r.URL.Path, "/upload")) {
+			r.Body = http.MaxBytesReader(w, r.Body, 2<<20) // uploads go straight to the disk and may be large
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -178,7 +180,7 @@ func refuse(w http.ResponseWriter, err error) {
 		problem(w, 400, "bad_path", err.Error(), nil)
 	case errors.Is(err, files.ErrMissing):
 		problem(w, 404, "not_found", err.Error(), nil)
-	case errors.Is(err, files.ErrExists), errors.Is(err, files.ErrNotEmpty):
+	case errors.Is(err, files.ErrExists), errors.Is(err, files.ErrInside), errors.Is(err, files.ErrGone):
 		problem(w, 409, "exists", err.Error(), nil)
 	case errors.Is(err, files.ErrLarge):
 		problem(w, 413, "too_large", err.Error(), nil)

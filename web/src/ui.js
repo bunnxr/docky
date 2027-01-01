@@ -261,3 +261,47 @@ export function bubble(anchor, items, at) {
     up() { if (openPop !== p) return; if (on) on.click(); else if (was) closePop(); },
   };
 }
+
+// Opens a row's bubble: hold the right button (or the menu key) on a PC, hold on a phone. iPhones send no contextmenu event, so the hold is timed here.
+// rowAt(event) finds the row; openMenu(row, x, y, touch, key) opens it and returns the bubble.
+export function holdMenu(box, rowAt, openMenu) {
+  let hold = 0, held = false, from, press, slide;
+  const drop = () => { clearTimeout(hold); press?.classList.remove('press'); press = null; };
+  const holdAt = (row, x, y) => { drop(); held = true; slide = openMenu(row, x, y, true); };
+  const isRight = (e) => e.pointerType === 'mouse' && (e.button === 2 || (e.button === 0 && e.ctrlKey && /Mac/.test(navigator.platform)));
+  // A right click does nothing, only holding does. Here: the menu key, and Android's own hold.
+  box.oncontextmenu = (e) => {
+    const row = rowAt(e);
+    if (!row) return;
+    e.preventDefault();
+    if (held) return;
+    if (e.pointerType === 'touch') holdAt(row, e.clientX, e.clientY);
+    else if (!e.pointerType && e.button !== 2 && !e.ctrlKey) openMenu(row, 0, 0, false, true);
+  };
+  box.onpointerdown = (e) => {
+    if (!e.isPrimary) return;
+    drop(); held = false; slide = null;
+    const row = rowAt(e), mouse = isRight(e);
+    if (!row || !(mouse || e.pointerType === 'touch')) return;
+    from = e; press = row;
+    row.classList.add('press');
+    if (mouse) box.setPointerCapture(e.pointerId);
+    hold = setTimeout(() => {
+      if (!row.isConnected) return drop();
+      if (!mouse) return holdAt(row, from.clientX, from.clientY);
+      drop(); slide = openMenu(row, from.clientX, from.clientY);
+    }, mouse ? 200 : 380);
+  };
+  box.onpointermove = (e) => {
+    if (!from || !e.isPrimary || !(slide || press)) return;
+    if (press && e.pointerType === 'mouse') { from = e; return; } // the bubble opens where the mouse is by then
+    if (Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < 10) return;
+    if (slide) slide.move(e.clientX, e.clientY); else if (!held) drop();
+  };
+  box.onpointerup = (e) => { if (!e.isPrimary) return; drop(); const s = slide; slide = null; s?.up(); };
+  box.onpointercancel = () => { drop(); slide = null; };
+  // the list stays still while the finger slides over the bubble
+  box.addEventListener('touchmove', (e) => { if (held && e.cancelable) e.preventDefault(); }, { passive: false });
+  // letting go after a hold is not a tap
+  box.addEventListener('click', (e) => { if (held && e.detail) { held = false; e.preventDefault(); e.stopPropagation(); } }, true);
+}

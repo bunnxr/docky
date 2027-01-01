@@ -28,12 +28,11 @@ const (
 )
 
 var (
-	ErrPath     = errors.New("This path is not allowed.")
-	ErrMissing  = errors.New("This file does not exist.")
-	ErrExists   = errors.New("That name is already in use.")
-	ErrLarge    = errors.New("This file is larger than 1 MB, so it is not opened here.")
-	ErrBinary   = errors.New("This is not a text file, so it is not opened here.")
-	ErrNotEmpty = errors.New("This folder is not empty.")
+	ErrPath    = errors.New("This path is not allowed.")
+	ErrMissing = errors.New("This file does not exist.")
+	ErrExists  = errors.New("That name is already in use.")
+	ErrLarge   = errors.New("This file is larger than 1 MB, so it is not opened here.")
+	ErrBinary  = errors.New("This is not a text file, so it is not opened here.")
 )
 
 // Changed means the file is not the one the editor had opened.
@@ -95,14 +94,16 @@ func plain(err error) error {
 		return ErrMissing
 	case errors.Is(err, fs.ErrExist):
 		return ErrExists
-	case errors.Is(err, syscall.ENOTEMPTY):
-		return ErrNotEmpty
 	case strings.Contains(err.Error(), "escapes from parent"):
 		return ErrPath
 	}
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
 		return errors.New(pe.Err.Error())
+	}
+	var le *os.LinkError
+	if errors.As(err, &le) {
+		return errors.New(le.Err.Error())
 	}
 	return err
 }
@@ -296,22 +297,17 @@ func (f *Files) replace(target string, b []byte, like fs.FileInfo) error {
 	return err
 }
 
-// Create makes a file or a folder, with the folders above it.
-func (f *Files) Create(stack, p, kind, content string) error {
+// MakeDir makes a folder, with the folders above it.
+func (f *Files) MakeDir(stack, p string) (Done, error) {
 	full, err := at(stack, p)
 	if err != nil || full == stack {
-		return ErrPath
+		return Done{}, ErrPath
 	}
-	if _, err := f.root.Lstat(full); err == nil {
-		return ErrExists
+	d, err := f.place(stack, full, false)
+	if err != nil {
+		return Done{}, err
 	}
-	if kind == "dir" {
-		return f.mkdirs(full)
-	}
-	if err := f.mkdirs(path.Dir(full)); err != nil {
-		return err
-	}
-	return plain(f.replace(full, []byte(content), nil))
+	return d, f.mkdirs(full)
 }
 
 func (f *Files) mkdirs(full string) error {
@@ -357,39 +353,6 @@ func (f *Files) MakeStack(name, content string) error {
 	return plain(f.replace(path.Join(name, "compose.yml"), []byte(content), nil))
 }
 
-func (f *Files) Rename(stack, from, to string) error {
-	a, err1 := at(stack, from)
-	b, err2 := at(stack, to)
-	if err1 != nil || err2 != nil || a == stack || b == stack {
-		return ErrPath
-	}
-	if _, err := f.root.Lstat(a); err != nil {
-		return plain(err)
-	}
-	if _, err := f.root.Lstat(b); err == nil {
-		return ErrExists
-	}
-	if err := f.mkdirs(path.Dir(b)); err != nil {
-		return err
-	}
-	return plain(f.root.Rename(a, b))
-}
-
-// Delete removes a file, a link (not what it points to) or a folder.
-func (f *Files) Delete(stack, p string, recursive bool) error {
-	full, err := at(stack, p)
-	if err != nil || full == stack {
-		return ErrPath
-	}
-	if _, err := f.root.Lstat(full); err != nil {
-		return plain(err)
-	}
-	if recursive {
-		return plain(f.root.RemoveAll(full))
-	}
-	return plain(f.root.Remove(full))
-}
-
 // DeleteStack erases a stack folder and its history.
 func (f *Files) DeleteStack(stack string) error {
 	full, err := at(stack, "")
@@ -407,8 +370,9 @@ func (f *Files) DeleteStack(stack string) error {
 	return os.RemoveAll(filepath.Join(f.history, stack))
 }
 
-// Clean removes temporary files a crash may have left.
+// Clean removes temporary files a crash may have left, and the bin.
 func (f *Files) Clean() {
+	f.root.RemoveAll(bin)
 	for _, pat := range []string{"*/.docky-*.tmp", "*/*/.docky-*.tmp"} {
 		l, _ := fs.Glob(f.root.FS(), pat)
 		for _, p := range l {
