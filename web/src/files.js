@@ -19,7 +19,7 @@ export function mountFiles(pane, st) {
   const bad = (e) => toast(e.message, { bad: true });
   const saved = (p) => toast(`saved ${dir(st)}/${p}`, st.self || !st.services.some(canStop) ? {} : isC(p) ? { action: ['Apply', startApply] } : { action: ['Restart to apply', () => act('restart', st)] });
   // "Start" brings what runs in line with the file, so it also works when everything is up
-  const startApply = () => job('start', [{ stack: st.id, services: [] }]).catch(bad);
+  const startApply = () => job('apply', [{ stack: st.id, services: [] }]).catch(bad);
 
   const drawTree = () => {
     const rows = (p) => {

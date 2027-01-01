@@ -125,7 +125,8 @@ type App struct {
 type Item struct {
 	Stack    string            `json:"stack"`
 	Services []string          `json:"services"`
-	State    string            `json:"state"` // queued, pulling, working, done, failed, canceled
+	Apply    bool              `json:"apply,omitempty"` // only what was running
+	State    string            `json:"state"`           // queued, pulling, working, done, failed, canceled
 	Step     string            `json:"step"`
 	P        float64           `json:"p"`
 	Rows     map[string]string `json:"rows,omitempty"` // the status shown in each service's row

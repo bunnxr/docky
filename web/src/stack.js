@@ -36,7 +36,7 @@ const VERB = { start: 'Starting', stop: 'Stopping', restart: 'Restarting', delet
 // Compose does whole stacks with a file here; single containers and everything else go to Docker directly, which is faster
 const viaCompose = (st, v, verb) => st.managed && !st.broken && (verb === 'start' || !v);
 function command(verb, st, list, v) {
-  if (viaCompose(st, v, verb)) return `${inDir(st)} ${verb === 'delete' ? 'down' : verb === 'start' ? 'up -d' : verb}${v && st.services.length > 1 ? ` ${v.name}` : ''}`;
+  if (viaCompose(st, v, verb)) return `${inDir(st)} ${verb === 'delete' ? 'down' : verb === 'start' ? 'up -d' : verb}${v && st.services.length > 1 ? ` ${v.name}` : verb === 'restart' && list.length < st.services.length ? ` ${list.map((x) => x.name).join(' ')}` : ''}`;
   return `${D(st)} ${verb === 'delete' ? 'rm -f' : verb} ${list.map((x) => cname(st, x)).join(' ')}`;
 }
 export async function act(verb, st, v) {
@@ -159,7 +159,7 @@ document.addEventListener('click', (e) => {
   const k = b.dataset.rx, v = st.services.find((x) => x.name === (it.crash ?? it.only)) ?? st.services[0];
   if (k === 'cancel') return api('POST', `jobs/${it.job}/cancel`).catch(() => {});
   dismiss(st);
-  if (k === 'again') return it.action === 'undo' ? undoUpdate(st) : startHere(st, st.services.find((x) => x.name === it.only));
+  if (k === 'again') return it.action === 'undo' ? undoUpdate(st) : it.apply ? job('apply', [{ stack: st.id, services: [] }]).catch((x) => toast(x.message, { bad: true })) : startHere(st, st.services.find((x) => x.name === it.only));
   redraw();
   if (k !== 'close') go(link(st, v, k));
 });

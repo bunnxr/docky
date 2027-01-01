@@ -39,8 +39,13 @@ func heavy(a string) bool { return a == "update" || a == "deploy" }
 
 // AddJob starts work on one or more stacks. It runs here, so the page can be closed.
 func (c *Core) AddJob(action string, items []Item) (Job, error) {
-	if !slices.Contains(actions, action) || len(items) == 0 || len(items) > 200 {
+	if !slices.Contains(actions, action) && action != "apply" || len(items) == 0 || len(items) > 200 {
 		return Job{}, fail("bad_request", "Nothing to do.")
+	}
+	// "apply" is a start of what runs already, with the file as it is now
+	apply := action == "apply"
+	if apply {
+		action = "start"
 	}
 	s := c.Snapshot()
 	c.mu.Lock()
@@ -70,7 +75,16 @@ func (c *Core) AddJob(action string, items []Item) (Job, error) {
 				return Job{}, fail("not_found", "%s has no service %s.", in.Stack, n)
 			}
 		}
-		it := &Item{Stack: in.Stack, Services: in.Services, State: "queued", Step: "Waiting", Rows: map[string]string{}, Log: []string{}, keys: map[string]int{}}
+		it := &Item{Stack: in.Stack, Services: in.Services, Apply: apply, State: "queued", Step: "Waiting", Rows: map[string]string{}, Log: []string{}, keys: map[string]int{}}
+		if apply || action == "restart" && len(in.Services) == 0 {
+			on := runningOf(st, s)
+			if len(on) == 0 {
+				return Job{}, fail("bad_request", "No service of %s is running.", in.Stack)
+			}
+			if !allOf(st, on) {
+				it.Services = on
+			}
+		}
 		if it.Services == nil {
 			it.Services = []string{}
 		}
@@ -112,7 +126,9 @@ func (j *Job) copy() Job {
 }
 
 func same(a, b []*Item) bool {
-	return slices.EqualFunc(a, b, func(x, y *Item) bool { return x.Stack == y.Stack && slices.Equal(x.Services, y.Services) })
+	return slices.EqualFunc(a, b, func(x, y *Item) bool {
+		return x.Stack == y.Stack && x.Apply == y.Apply && slices.Equal(x.Services, y.Services)
+	})
 }
 
 // commands are shown as they would be typed.
@@ -124,7 +140,7 @@ func (c *Core) commands(action string, st Stack, it *Item, s State) []string {
 	}
 	switch action {
 	case "start":
-		return []string{pre + "up -d" + to}
+		return []string{pre + strings.Join(startArgs(it), " ")}
 	case "stop", "restart", "down":
 		return []string{pre + action + to}
 	case "deploy":
@@ -158,32 +174,58 @@ func quote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
+func startArgs(it *Item) []string {
+	a := []string{"up", "-d"}
+	if it.Apply && len(it.Services) > 0 {
+		a = append(a, "--no-deps")
+	}
+	return append(a, it.Services...)
+}
+
+// runningOf lists the services of the file that run now.
+func runningOf(st Stack, s State) (on []string) {
+	up := map[string]bool{}
+	for _, v := range s.Containers {
+		if v.Stack == st.ID && (v.State == "running" || v.State == "restarting") {
+			up[v.Service] = true
+		}
+	}
+	for _, v := range st.Services {
+		if up[v.Name] {
+			on = append(on, v.Name)
+		}
+	}
+	return on
+}
+
+// allOf says whether Compose means the same services when none is named. It leaves out those with a profile.
+func allOf(st Stack, on []string) bool {
+	return len(on) == len(st.Services) && !slices.ContainsFunc(st.Services, func(v Service) bool { return len(v.Profiles) > 0 })
+}
+
 // upArgs replaces what changed. Services that run stay running, stopped ones stay stopped.
 func upArgs(st Stack, s State, changed []string) [][]string {
-	up := map[string]bool{}
+	on := runningOf(st, s)
 	has := map[string]bool{}
 	for _, v := range s.Containers {
 		if v.Stack == st.ID && v.Service != "" {
 			has[v.Service] = true
-			up[v.Service] = up[v.Service] || v.State == "running" || v.State == "restarting"
 		}
 	}
-	var on, off []string
+	var off []string
 	for _, v := range st.Services {
-		if up[v.Name] {
-			on = append(on, v.Name)
-		} else if has[v.Name] && (len(changed) == 0 || slices.Contains(changed, v.Name)) {
+		if !slices.Contains(on, v.Name) && has[v.Name] && (len(changed) == 0 || slices.Contains(changed, v.Name)) {
 			off = append(off, v.Name)
 		}
 	}
 	var out [][]string
-	if len(on) == len(st.Services) {
+	if allOf(st, on) {
 		out = append(out, []string{"up", "-d"})
 	} else if len(on) > 0 {
-		out = append(out, append([]string{"up", "-d"}, on...))
+		out = append(out, append([]string{"up", "-d", "--no-deps"}, on...))
 	}
 	if len(off) > 0 {
-		out = append(out, append([]string{"up", "--no-start"}, off...))
+		out = append(out, append([]string{"up", "--no-start", "--no-deps"}, off...))
 	}
 	return out
 }
@@ -356,7 +398,7 @@ func (c *Core) item(r *run, it *Item) bool {
 	var runs [][]string
 	switch action {
 	case "start":
-		runs = [][]string{append([]string{"up", "-d"}, it.Services...)}
+		runs = [][]string{startArgs(it)}
 	case "stop", "restart", "down":
 		runs = [][]string{append([]string{action}, it.Services...)}
 	case "deploy":

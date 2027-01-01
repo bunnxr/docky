@@ -148,7 +148,7 @@ function overlay() {
     if (closed.has(id) || (it.state === 'done' && age > 2200) || (it.state === 'canceled' && age > 2200)) { if (st.run?.id === id) delete st.run; continue; }
     if (it.state === 'done' || it.state === 'canceled') later(2250 - age);
     if (it.state === 'failed' && j.finishedAt && Date.now() - Date.parse(j.finishedAt) > 6e5) continue;
-    st.run = { id, job: j.id, action: j.action, live: on, state: on ? 'up' : it.state, step: it.step, p: it.p, log: it.log, reason: it.reason, crash: it.crash, only: it.services.length === 1 ? it.services[0] : null };
+    st.run = { id, job: j.id, action: j.action, apply: it.apply, live: on, state: on ? 'up' : it.state, step: it.step, p: it.p, log: it.log, reason: it.reason, crash: it.crash, only: it.services.length === 1 ? it.services[0] : null };
   }
 }
 // What was clicked shows at once, before the server answers
