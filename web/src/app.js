@@ -1,6 +1,6 @@
 // Docky, copyright (c) 2026-2027 bunnxr (https://bunnxr.com). All rights reserved, see LICENSE.
 // The start: which page is open, and what every page shares
-import { $, $$, closePop, swap } from './ui.js';
+import { $, $$, closePop, swap, settle } from './ui.js';
 import { authState, begin, onChange, onFigures } from './store.js';
 import { paintLive } from './stack.js';
 import { home } from './home.js';
@@ -63,16 +63,17 @@ function render() {
   scrollTo(0, location.hash === '#/' || !location.hash ? scrolls['#/'] ?? 0 : 0);
 }
 $('[data-skip]').onclick = (e) => { e.preventDefault(); main.focus(); };
-if (authState === 'ok' || authState === 'key') begin().then(() => {
-  addEventListener('hashchange', () => { scrolls[at || '#/'] = scrollY; at = location.hash; swap(render); });
+const start = (wait, show = (f) => f()) => begin(wait).then(() => {
+  addEventListener('hashchange', () => { settle(); scrolls[at || '#/'] = scrollY; at = location.hash; swap(render); });
   let asked = 0;
   onChange(() => { asked ||= requestAnimationFrame(() => { asked = 0; redraw(); }); });
   // requestAnimationFrame rests in a hidden tab; the numbers can wait too
   onFigures(() => { if (!document.hidden) paintLive(); });
   setInterval(() => { if (!document.hidden) redraw(); }, 15000); // "Up 5 min"
-  render();
-}).catch((e) => { main.innerHTML = '<div class="page mid"><p class="empty"></p></div>'; $('.empty', main).textContent = e.message; });
-else import('./auth.js').then((m) => m.auth(authState === 'setup'));
+  show(render);
+});
+if (authState === 'ok' || authState === 'key') start().catch((e) => { main.innerHTML = '<div class="page mid"><p class="empty"></p></div>'; $('.empty', main).textContent = e.message; });
+else import('./auth.js').then((m) => m.auth(authState === 'setup', (show) => start(1500, show)));
 (globalThis.requestIdleCallback ?? setTimeout)(() => import('./favicon.js'));
 
 // Phone keyboard: the page shrinks to what is left above it, and the parts above the shell or editor make room

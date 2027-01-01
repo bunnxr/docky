@@ -81,6 +81,34 @@ export function swap(change) {
   if (!document.startViewTransition || calm.matches || document.hidden) return void change();
   document.startViewTransition(change).ready.catch(() => {});
 }
+// After signing in, as in Windows 8: the login page slides up like a sheet, and what is under it flies in from the right
+let flying = [];
+export const settle = () => { for (const f of flying.splice(0)) f(); };
+export function enter(main, change) {
+  const old = $('.auth', main), box = old?.getBoundingClientRect(), peak = $('.peak:not([hidden])', old), at = peak?.getBoundingClientRect();
+  if (!old || calm.matches || document.hidden) return change();
+  settle();
+  document.activeElement?.blur();
+  const sheet = document.createElement('div'), root = document.documentElement;
+  sheet.className = 'sheet'; sheet.inert = true;
+  const put = (el, r) => { el.style.cssText += `;position:absolute;animation:none;min-height:0;margin:0;right:auto;bottom:auto;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`; };
+  change();
+  if (peak) put(peak, { left: at.left - box.left, top: at.top - box.top, width: at.width, height: at.height });
+  put(old, box); sheet.append(old); document.body.append(sheet); root.classList.add('enter');
+  const all = [], end = () => { sheet.remove(); root.classList.remove('enter'); for (const a of all) a.cancel(); };
+  const up = sheet.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-100%)' }], { duration: 480, easing: 'cubic-bezier(.7, 0, .3, 1)', fill: 'forwards' });
+  up.onfinish = () => sheet.remove();
+  all.push(up);
+  // the name, the menu, then the rows or parts of the page that can be seen; a large part counts as what is in it
+  const seen = (el) => { const r = el.getBoundingClientRect(); return r.width && r.height && r.bottom > 0 && r.top < innerHeight; };
+  const parts = (el) => [...el.children].filter(seen).flatMap((x) => (x.children.length > 1 && !x.matches('.pane, .row, form') && x.offsetHeight > innerHeight * .3 ? parts(x) : [x]));
+  const far = Math.min(1, innerWidth / 1100), list = [$('.brand'), $('#top nav'), ...parts($('.page', main) ?? main)].filter((x) => x && seen(x));
+  list.forEach((el, i) => all.push(el.animate( // `translate`, because rows use transform themselves
+    [{ translate: `${Math.round(Math.min(600, 220 + i * 22) * far)}px 0`, opacity: 0 }, { opacity: 1, offset: .35 }, { translate: '0 0', opacity: 1 }],
+    { delay: 170 + Math.min(i, 15) * 38, duration: 800, easing: 'cubic-bezier(.1, .9, .2, 1)', fill: 'backwards' })));
+  flying.push(end);
+  Promise.allSettled(all.map((a) => a.finished)).then(() => { if (flying.includes(end)) settle(); });
+}
 // Fade something out, then remove it
 const fadeOut = (el) => { if (calm.matches) return el.remove(); el.inert = true; el.classList.add('out'); setTimeout(() => el.remove(), 110); };
 

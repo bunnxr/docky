@@ -80,7 +80,14 @@ function connect() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ws?.readyState === 3) { retry = 0; connect(); } else say(); });
 const tell = () => { build(); for (const f of heard) f(); };
-export const begin = async () => { if (authState === 'key') raw = await api('GET', 'state'); build(); connect(); };
+// The data comes with the page, or is asked for. wait: how long the page may stay closed for it; later the live connection brings all of it
+export const begin = async (wait) => {
+  if (authState !== 'ok') {
+    const got = api('GET', 'state'), d = await (wait ? Promise.race([got, new Promise((r) => setTimeout(r, wait))]) : got);
+    if (d) raw = d; else got.catch(() => {});
+  }
+  build(); connect();
+};
 export function takeJob(j) { raw.jobs[j.id] ??= j; tell(); return j; }
 // waits for the end of a job
 export const finished = (id) => new Promise((ok, no) => {
