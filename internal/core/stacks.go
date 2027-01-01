@@ -278,6 +278,16 @@ func (c *Core) DeleteStack(id, confirm string) error {
 		if v.Stack == id {
 			return fail("in_use", "Delete its containers first.")
 		}
+		if v.Host == "local" {
+			for _, m := range v.mounts {
+				if within(filepath.Join(c.Dir, id), m.source) {
+					return fail("in_use", "%s uses files in this folder.", v.Name)
+				}
+			}
+		}
+	}
+	if m := mountIn(filepath.Join(c.Dir, id)); m != "" {
+		return fail("in_use", "Another disk or share is mounted at %s. Unmount it first, or what is on it would be erased too.", m)
 	}
 	c.mu.Lock()
 	busy := c.locks[id]
@@ -291,6 +301,24 @@ func (c *Core) DeleteStack(id, confirm string) error {
 	c.Store.Update(func(d *store.Data) { d.Undo = without(d.Undo, id) })
 	c.scan(nil)
 	return nil
+}
+
+func within(dir, p string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
+
+// mountIn finds a disk or share that is mounted in a folder.
+func mountIn(dir string) string {
+	if d, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = d
+	}
+	b, _ := os.ReadFile("/proc/self/mountinfo")
+	for _, l := range strings.Split(string(b), "\n") {
+		if w := strings.Fields(l); len(w) > 4 {
+			if p := strings.NewReplacer(`\040`, " ", `\134`, `\`).Replace(w[4]); within(dir, p) {
+				return p
+			}
+		}
+	}
+	return ""
 }
 
 func without[V any](m map[string]V, k string) map[string]V {

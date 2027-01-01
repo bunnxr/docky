@@ -124,7 +124,7 @@ function service(st, name, plan, c) {
     st.services.push(v);
   }
   if (plan) return Object.assign(v, plan);
-  const dead = c.state === 'exited' && (c.exitCode && !quietCodes.has(c.exitCode)), loop = c.state === 'restarting', sick = c.health === 'unhealthy';
+  const dead = c.state === 'exited' && (c.exitCode && !quietCodes.has(c.exitCode)), loop = c.state === 'restarting', sick = c.state === 'running' && c.health === 'unhealthy';
   Object.assign(v, {
     cid: c.id, cname: c.name, image: c.image, size: (c.imageSize ?? 0) / 1e6, ports: (c.ports ?? []).map((p) => `${p.host}:${p.container}${p.ip ? `:${p.ip}` : ''}`), update: !!c.update, undone: !!c.undone, tty: false,
     net: c.network === 'host' ? 'host' : c.network === 'none' ? 'none' : '', up: c.state === 'running', alive: ['running', 'restarting', 'paused'].includes(c.state), bad: dead || loop || sick || c.state === 'dead',

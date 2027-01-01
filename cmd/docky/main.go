@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/bunnxr/docky/internal/core"
+	"github.com/bunnxr/docky/internal/leftover"
 	"github.com/bunnxr/docky/internal/store"
 	"github.com/bunnxr/docky/internal/web"
 	dist "github.com/bunnxr/docky/web"
@@ -39,6 +40,11 @@ func main() {
 				log.Fatal(err)
 			}
 			fmt.Println("Done. Now run: docker restart docky\nThen open Docky and choose a new password.")
+			return
+		case "helper": // started by Docky itself, see internal/leftover
+			if err := leftover.Main(os.Args[2:]); err != nil {
+				log.Fatal(err)
+			}
 			return
 		case "version":
 			fmt.Println(version)

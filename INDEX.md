@@ -12,7 +12,7 @@ Find files here first. Update it whenever a file is added, removed, renamed or c
 | `DECISIONS.md` | Choices and their reasons. |
 | `ARCHITECTURE.md` | The contract between backend and frontend. Sections: 2 layout, 3 state, 4 HTTP rules, 5 login, 6 endpoints, 7 WebSockets, 8 validation, 9 files, 10 jobs, 11 converter, 12 metrics, 13 disk, 14 hosts, 15 self-protection, 16 frontend, 17 targets, 18 release, 19 phases. |
 | `README.md` | For users: compose file to copy, settings, other hosts, security, building. |
-| `LICENSE` | MIT licence. |
+| `LICENSE` | All rights reserved. |
 | `tools/peak.mjs` | Works out the dots of `web/src/peak.js`. Run by hand, only to change the picture. |
 | `docs/` | Pictures used in the README. |
 | `Dockerfile`, `.dockerignore`, `compose.yml` | Image build; `compose.yml` builds and runs it from source. |
@@ -30,6 +30,7 @@ Find files here first. Update it whenever a file is added, removed, renamed or c
 | `internal/core/stacks.go` | Stack folders, file watching, create, save, delete. |
 | `internal/core/jobs.go` | Start, stop, update, undo and so on through Compose, with progress. |
 | `internal/core/{stats,disk,updates}.go` | Live figures, disk use and clean-up, nightly update check. |
+| `internal/leftover/leftover.go` | Runs in a helper container: leases and logs for the Disk page. |
 | `internal/engine/` | Docker client: `client.go` connection, `api.go` calls, `logs.go` log stream. |
 | `internal/compose/compose.go` | Compose files and the compose program. |
 | `internal/explain/explain.go` | Docker's errors in plain words. |

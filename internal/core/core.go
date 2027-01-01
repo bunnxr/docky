@@ -45,12 +45,13 @@ type Core struct {
 	inside  string // the docker folder as it is mounted; Dir is its path on the server
 	badDir  bool   // the docker folder is not mounted, or its path on the server cannot be used here
 
-	rev     int
-	last    map[string][]byte // what the pages have, by kind and ID
-	patches [][]byte
-	flush   *time.Timer
-	subs    map[*Sub]bool
-	wake    chan struct{} // for the metrics loop
+	rev      int
+	last     map[string][]byte // what the pages have, by kind and ID
+	patches  [][]byte
+	flush    *time.Timer
+	subs     map[*Sub]bool
+	checking sync.Mutex    // an update check is running
+	wake     chan struct{} // for the metrics loop
 }
 
 type Error struct {

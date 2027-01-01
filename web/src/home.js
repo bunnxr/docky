@@ -1,7 +1,7 @@
 // The list of everything
-import { $, $$, esc, icon, pop, closePop, mb, patch, patchList, toast } from './ui.js';
-import { app, hosts, allStacks, findStack, connected } from './store.js';
-import { act, rowMenu, runBox, outEnd, paintLive, portsHtml, status, dotState, flag, isUp, canStop, cname, link, hostBtn, hostMenu, job } from './stack.js';
+import { $, $$, esc, icon, spin, pop, closePop, mb, patch, patchList, toast } from './ui.js';
+import { api, app, hosts, allStacks, findStack, connected } from './store.js';
+import { act, armed, deleteFolder, dir, rowMenu, runBox, outEnd, paintLive, portsHtml, status, dotState, flag, warning, isUp, canStop, cname, link, hostBtn, hostMenu, job } from './stack.js';
 import { when } from './format.js';
 import { S, keep, go, main, page, redraw } from './app.js';
 
@@ -23,7 +23,15 @@ function updMenu(btn) {
     el.innerHTML = apps.map((st, i) => {
       const note = st.self ? 'update it on the server' : st.broken ? 'compose file invalid' : !st.host.local ? `update it on ${st.host.name}` : !can(st) ? 'no compose file here' : undone(st) ? 'undone' : st.services.length > 1 ? updatesOf(st).map((v) => v.name).join(', ') : '';
       return `<label class="uprow"><input type="checkbox" value="${i}" ${!can(st) ? 'disabled' : undone(st) ? '' : 'checked'}><span>${esc(st.name)}</span><em>${esc(note)}</em></label>`;
-    }).join('') + `<div class="upfoot"><span class="when">${app().checkedAt ? `Checked ${when(app().checkedAt).replace(/^[TY]/, (c) => c.toLowerCase())}` : 'Docky checks once a day, at night.'}${failed ? `<br>${failed} could not be checked` : ''}</span>${apps.some(can) ? '<button class="btn primary sm" data-go></button>' : ''}</div>`;
+    }).join('') + `<div class="upfoot"><span class="when">${app().checkedAt ? `Checked ${when(app().checkedAt).replace(/^[TY]/, (c) => c.toLowerCase())}` : 'Docky checks once a day, at night.'}${failed ? `<br>${failed} could not be checked` : ''}<button class="link now" data-now>Check now</button></span>${apps.some(can) ? '<button class="btn primary sm" data-go></button>' : ''}</div>`;
+    const now = $('[data-now]', el);
+    now.onclick = async () => {
+      now.disabled = true; now.innerHTML = `${spin} Checking`;
+      try { await api('POST', 'updates/check'); } catch (e) { toast(e.message, { bad: true }); }
+      if (!el.isConnected) return;
+      closePop(); // open it again with what was found
+      setTimeout(() => { const b = $('[data-upd]'); if (b) updMenu(b); }, 200);
+    };
     const go1 = $('[data-go]', el), boxes = $$('input', el).filter((x) => !x.disabled);
     if (!go1) return;
     const label = () => { const n = boxes.filter((x) => x.checked).length; go1.disabled = !n; go1.textContent = n === boxes.length && n > 1 ? `Update all ${n}` : n ? `Update ${n}` : 'Update'; };
@@ -62,25 +70,30 @@ export function home() {
     return `<span class="c n" role="cell" data-m="cpu" data-id="${key}"></span><span class="c n" role="cell" data-m="ram" data-id="${key}"></span><span class="c n img" role="cell">${v.size ? mb(v.size) : ''}</span>
       <span class="c n dn" role="cell" ${net ? '' : `data-m="down" data-id="${key}"`}>${net ?? ''}</span><span class="c n upn" role="cell" ${net ? '' : `data-m="up" data-id="${key}"`}>${net ?? ''}</span>`;
   };
+  // An inactive one has no container to delete, so its bin deletes the folder
+  const erasable = (st, v) => st.managed && inactive(st) && (!v || st.services.length === 1);
+  const sure = (st, key) => `<button class="c st err sure" role="cell" data-act="delete" data-row="${key}">Click again to delete</button><span class="why" role="cell">Erases ${esc(dir(st))} and all data in it</span>`;
   const buttons = (st, v, key) => {
     const some = (f) => (v ? f(v) : st.services.some(f)), busy = some((x) => x.busy);
     const b = (verb, ic, label, dis) => `<button class="ib" data-act="${verb}" data-row="${key}" aria-label="${label} ${key}" title="${label}" ${dis || busy ? 'disabled' : ''}>${icon(ic)}</button>`;
-    return `<span class="acts" role="cell">${(st.broken && !some((x) => x.cid)) || st.self ? '' : `<span class="quick">${some(canStop) ? b('stop', 'stop', 'Stop') : b('start', 'play', 'Start', st.broken)}${b('restart', 'restart', 'Restart', !some(canStop))}${b('delete', 'trash', 'Delete', !some((x) => x.cid))}</span>`}</span>`;
+    return `<span class="acts" role="cell">${(st.broken && !some((x) => x.cid)) || st.self ? '' : `<span class="quick">${some(canStop) ? b('stop', 'stop', 'Stop') : b('start', 'play', 'Start', st.broken)}${b('restart', 'restart', 'Restart', !some(canStop))}${erasable(st, v) ? b('delete', 'trash', 'Delete folder') : b('delete', 'trash', 'Delete', !some((x) => x.cid))}</span>`}</span>`;
   };
+  // a warning is about the whole stack, so it shows once, and not on stacks nobody uses
+  const mark = (st, s, sub) => { const w = sub || inactive(st) || s === 'busy' || s === 'error' ? '' : warning(st); return w ? flag('warn', w) : flag(s); };
   const line = (st, v, sub, name = sub ? v.name : st.name) => {
     const key = esc(`${st.id}/${v.name}`), s = dotState(v, st);
-    if (st.broken && !v.cid) return `<div class="row" role="row" data-k="${key}" data-s="error"><a class="name" role="cell" tabindex="0" role="link" data-to="${esc(link(st, v, 'files'))}"><span>${esc(name)}</span>${flag('error')}</a><span class="c st err" role="cell">Compose file invalid</span><span class="why" role="cell">${st.broken.line ? `Line ${st.broken.line}: ` : ''}${esc(st.broken.msg)} <a tabindex="0" role="link" data-to="${esc(link(st, v, 'files'))}">Fix it</a></span>${buttons(st, v, key)}</div>`;
-    return `<div class="row ${sub ? 'sub' : ''} ${inactive(st) ? 'idle' : ''}" role="row" data-k="${key}" data-s="${s}"><a class="name" role="cell" tabindex="0" role="link" data-to="${esc(link(st, v, v.cid || !st.managed ? 'logs' : 'files'))}"><span>${esc(name)}</span>${flag(s)}${st.self ? '<em>this app</em>' : ''}</a><span class="c st ${v.bad && !v.busy ? 'err' : ''}" role="cell">${inactive(st) ? (sub ? '' : esc(st.host.name)) : esc(status(v, st))}</span>${metrics(v, key)}<span class="c ports" role="cell">${ports(v, st)}</span>${buttons(st, v, key)}</div>`;
+    if (st.broken && !v.cid) return `<div class="row" role="row" data-k="${key}" data-s="error"><a class="name" role="cell" tabindex="0" role="link" data-to="${esc(link(st, v, 'files'))}"><span>${esc(name)}</span>${flag('error')}</a>${armed === st.id && !sub ? sure(st, key) : `<span class="c st err" role="cell">Compose file invalid</span><span class="why" role="cell">${st.broken.line ? `Line ${st.broken.line}: ` : ''}${esc(st.broken.msg)} <a tabindex="0" role="link" data-to="${esc(link(st, v, 'files'))}">Fix it</a></span>`}${buttons(st, v, key)}</div>`;
+    return `<div class="row ${sub ? 'sub' : ''} ${inactive(st) ? 'idle' : ''}" role="row" data-k="${key}" data-s="${s}"><a class="name" role="cell" tabindex="0" role="link" data-to="${esc(link(st, v, v.cid || !st.managed ? 'logs' : 'files'))}"><span>${esc(name)}</span>${mark(st, s, sub)}${st.self ? '<em>this app</em>' : ''}</a>${armed === st.id && !sub ? sure(st, key) : `<span class="c st ${v.bad && !v.busy ? 'err' : ''}" role="cell">${inactive(st) ? (sub ? '' : esc(st.host.name)) : esc(status(v, st))}</span>${metrics(v, key)}<span class="c ports" role="cell">${ports(v, st)}</span>`}${buttons(st, v, key)}</div>`;
   };
   const group = (st) => {
     const vs = st.services, box = st.run ? runBox(st) : '', id = esc(st.id);
     if (vs.length === 1) return line(st, vs[0]) + box;
     // services with a profile are extras: they do not count as missing
     const need = vs.filter((v) => !v.optional || v.cid), shut = S.shut.includes(st.id), up = vs.filter(isUp).length, busy = vs.some((v) => v.busy);
-    const s = busy ? 'busy' : st.broken || vs.some((v) => v.bad) ? 'error' : up >= need.length && up ? 'running' : up ? 'part' : vs.every((v) => !v.cid) ? 'none' : 'stopped';
+    const s = busy ? 'busy' : st.broken || vs.some((v) => v.bad) ? 'error' : up ? 'running' : vs.every((v) => !v.cid) ? 'none' : 'stopped';
     const agg = shut && up ? ['cpu', 'ram', 'img', 'down', 'up'].map((m) => (m === 'img' ? `<span class="c n img">${mb(vs.reduce((a, v) => a + v.size, 0))}</span>` : `<span class="c n" data-m="${m}" data-sum="${id}"></span>`)).join('') : '<span class="gap"></span>';
     const word = busy ? esc(vs.find((v) => v.busy && v.busy !== 'Waiting')?.busy ?? 'Waiting') : st.broken && !up ? 'Compose file invalid' : up >= need.length && up ? `${up} running` : up ? `${up} of ${need.length} running` : inactive(st) ? esc(st.host.name) : vs.every((v) => !v.cid) ? 'Not created' : 'Stopped';
-    return `<div class="row head ${inactive(st) ? 'idle' : ''}" role="row" data-k="${id}" data-s="${s}"><button class="name" role="cell" data-fold="${id}" aria-expanded="${!shut}"><span>${esc(st.name)}</span>${flag(s)}${st.self ? '<em>this app</em>' : ''}${icon('chev')}</button><span class="c st ${st.broken && !busy ? 'err' : ''}" role="cell">${word}</span>${agg}${shut && up ? '<span></span>' : ''}${buttons(st, null, id)}</div>${shut ? '' : vs.map((v) => line(st, v, true) + (st.run?.only === v.name ? box : '')).join('')}${shut || !st.run?.only ? box : ''}`;
+    return `<div class="row head ${inactive(st) ? 'idle' : ''}" role="row" data-k="${id}" data-s="${s}"><button class="name" role="cell" data-fold="${id}" aria-expanded="${!shut}"><span>${esc(st.name)}</span>${mark(st, s)}${st.self ? '<em>this app</em>' : ''}${icon('chev')}</button>${armed === st.id ? sure(st, id) : `<span class="c st ${st.broken && !busy ? 'err' : ''}" role="cell">${word}</span>${agg}${shut && up ? '<span></span>' : ''}`}${buttons(st, null, id)}</div>${shut ? '' : vs.map((v) => line(st, v, true) + (st.run?.only === v.name ? box : '')).join('')}${shut || !st.run?.only ? box : ''}`;
   };
   // Every container on its own row, by container name. The output box goes under the row it belongs to.
   const flat = (sts) => sts.flatMap((st) => {
@@ -117,6 +130,7 @@ export function home() {
     const i = e.target.closest('[data-idle]');
     if (i) { open = !open; return redraw(); }
     const a = e.target.closest('[data-act]');
+    if (a && a.dataset.act === 'delete' && erasable(...of(a.dataset.row))) return deleteFolder(of(a.dataset.row)[0]);
     if (a) return act(a.dataset.act, ...of(a.dataset.row));
     if (e.target.closest('.runbox')) return;
     // the whole row opens the service

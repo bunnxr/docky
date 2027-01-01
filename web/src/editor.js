@@ -124,6 +124,7 @@ export async function createEditor(host, { text = '', kind = 'compose', onChange
       lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), history(), drawSelection({ cursorBlinkRate: 1060 }), indentOnInput(), bracketMatching(), closeBrackets(), indentUnit.of('  '), EditorState.tabSize.of(2), colours, lang, shown, search({ top: true }),
       kind === 'compose' ? autocompletion({ override: [complete], icons: false, maxRenderedOptions: 30 }) : autocompletion({ override: [] }),
       keymap.of([{ key: 'Mod-s', preventDefault: true, run: () => { onSave?.(); return true; } }, { key: 'Escape', run: (v) => { toggleTabFocusMode(v); setTimeout(() => v.setTabFocusMode(false), 2000); return false; } }, ...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
+      EditorView.lineWrapping,
       EditorView.contentAttributes.of({ 'aria-label': label, autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }),
       EditorView.updateListener.of((u) => { if (!u.docChanged) return; if (problems.length) problems = problems.filter((p) => p.line && p.line < u.state.doc.lineAt(u.state.selection.main.head).number); ask(500); onChange?.(u.state.doc.toString()); }),
       EditorView.theme({}, { dark: true }),

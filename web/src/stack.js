@@ -26,8 +26,10 @@ export function status(v, st) {
   return /^\d s$/.test(a) ? 'Just stopped' : `Stopped ${a}`;
 }
 export const dotState = (v, st) => (v.busy ? 'busy' : st.broken || v.bad ? 'error' : v.state);
-// Running and stopped need no mark. Only trouble gets one, after the name: yellow is partly running, red is a problem.
-export const flag = (s) => (s === 'busy' ? spin : s === 'part' || s === 'error' ? `<i class="dot ${s}"></i>` : '');
+// Running, partly running and stopped need no mark. Only trouble gets one, after the name: yellow is a warning, red is a problem.
+// What the check of a stack's file warns about: a port that is taken, containers started from another folder
+export const warning = (st) => st.problems.filter((p) => p.severity === 'warning').map((p) => p.message).join(' ');
+export const flag = (s, why = '') => (s === 'busy' ? spin : s === 'warn' || s === 'error' ? `<i class="dot ${s}" ${why ? `role="img" title="${esc(why)}" aria-label="${esc(why)}"` : ''}></i>` : '');
 
 // ---- actions ----
 const VERB = { start: 'Starting', stop: 'Stopping', restart: 'Restarting', delete: 'Deleting' };
@@ -79,15 +81,14 @@ export async function undoUpdate(st) {
   });
   if (ok) job('undo', [{ stack: st.id, services: [] }]).catch((e) => toast(e.message, { bad: true }));
 }
-export async function deleteFolder(st) {
-  const ok = await ask({
-    title: `Delete the ${esc(st.name)} folder?`, danger: true, ok: 'Delete folder',
-    body: `<p>This erases <code>${esc(dir(st))}</code> with its compose file and all data in it. It cannot be undone.</p><label class="field"><span>Type ${esc(st.name)} to confirm</span><input name="n" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`,
-    cmd: `rm -r ${dir(st)}`, check: (d) => (d.n === st.name ? '' : 'The name does not match.'), send: () => api('DELETE', `stacks/${q(st.id)}`, { confirm: st.id }),
-  });
-  if (!ok) return;
-  toast(`rm -r ${dir(st)}`);
-  if (location.hash.startsWith('#/s/')) go('/');
+// The first click asks, in the row itself; the second within 5 s erases the folder
+export let armed = null;
+let quiet = 0;
+const arm = (id) => { clearTimeout(quiet); armed = id; if (id) quiet = setTimeout(() => arm(null), 5000); redraw(); };
+export function deleteFolder(st) {
+  if (armed !== st.id) return arm(st.id);
+  arm(null);
+  return toast(`rm -r ${dir(st)}`, { work: api('DELETE', `stacks/${q(st.id)}`, { confirm: st.id }) });
 }
 
 // ---- copying ----

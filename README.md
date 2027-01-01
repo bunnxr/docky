@@ -12,7 +12,7 @@ A small, fast web app to manage Docker containers and compose files.
 - A shell in any container
 - Edit compose and config files, with errors marked while you type
 - Turn a `docker run` command into a compose file
-- See what uses your disk, and clean it up
+- See everything Docker keeps on your disk, and clean it up
 - Add other Docker hosts
 - Works on a phone
 
@@ -81,13 +81,6 @@ To update Docky: `docker compose pull && docker compose up -d`.
 - An update can be undone until you delete the old image. This does not put your data back.
 - Other hosts (`tcp://address:2375`, or 2376 with TLS) have everything except compose files. A Docker port without TLS has no password at all, so only use it on a network you trust.
 - Services with `build:` have to be built on the server first.
-- Deleting a container never deletes its folder or volumes.
+- Deleting a container never deletes its folder or volumes. The bin of an inactive one does delete its folder, after a second click.
 
-## Build it yourself
-
-```bash
-git clone https://github.com/bunnxr/docky.git && cd docky
-STACKS=/path/to/your/stacks docker compose up -d --build
-```
-
-How it works inside: [ARCHITECTURE.md](ARCHITECTURE.md). Licence: [MIT](LICENSE).
+How it works inside: [ARCHITECTURE.md](ARCHITECTURE.md). [License](LICENSE): all rights reserved.

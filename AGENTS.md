@@ -26,7 +26,7 @@ CLAUDE.md and AGENTS.md hold the same text, for different coding agents. Keep th
    - `CLAUDE.md` and `AGENTS.md`: a rule, command or gotcha changed.
    Keep them short. Correct old lines instead of only adding new ones.
 3. **Git:** local commits as work goes on are agreed. Push, tag or release only when the user asks.
-4. **Build only what is asked.** Backup, restore, lease clean-up and compose editing on other hosts are left out on purpose. Suggest extras, do not add them.
+4. **Build only what is asked.** Backup, restore and compose editing on other hosts are left out on purpose. Suggest extras, do not add them.
 5. **Speed is the main feature.** Check the targets in ARCHITECTURE.md section 17 before adding a dependency or anything that runs when nobody is watching.
 6. Plain simple words in the UI and README. No sales language, no emojis.
 7. No personal details, real host names or addresses in the repo.
@@ -58,7 +58,7 @@ A tag `v1.2.3` builds the image and makes the release.
 - **Docker logs:** `tail` is applied before `until`. Page back with a time window.
 - **No GET may change anything.** The cross-site protection lets GET through.
 - **Compose errors are matched as text** for a missing variable or env file. Test again when the pinned Compose version changes.
-- **Never use `prune` for images or containers.** Delete the exact items the user saw.
+- **Never use `prune` for images, containers or volumes.** Delete the exact items the user saw.
 - **Never stop, restart or delete the container Docky runs in**, also through its stack.
 - Test only on sample stacks made for it. Leave the user's own stacks and other management tools alone.
 - Browser tests: one browser at a time, with a time and memory limit that ends the whole process group.

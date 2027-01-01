@@ -203,6 +203,8 @@ func (s *Server) routes(m *http.ServeMux) {
 		send(w, 200, map[string]string{"content": t})
 	}))
 
+	m.HandleFunc("POST /api/updates/check", func(w http.ResponseWriter, r *http.Request) { c.CheckUpdates(away(r)); send(w, 204, nil) })
+
 	// disk
 	m.HandleFunc("GET /api/hosts/{h}/disk", func(w http.ResponseWriter, r *http.Request) {
 		d, err := c.Disk(r.Context(), r.PathValue("h"))
@@ -213,14 +215,11 @@ func (s *Server) routes(m *http.ServeMux) {
 		send(w, 200, d)
 	})
 	m.HandleFunc("POST /api/hosts/{h}/cleanup", func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Images, Containers []string
-			BuildCache         bool
-		}
+		var in core.Junk
 		if !read(w, r, &in) {
 			return
 		}
-		l, err := c.CleanUp(away(r), r.PathValue("h"), in.Images, in.Containers, in.BuildCache)
+		l, err := c.CleanUp(away(r), r.PathValue("h"), in)
 		if err != nil {
 			refuse(w, err)
 			return

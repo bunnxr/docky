@@ -11,11 +11,13 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31 (user): Metrics are only CPU, RAM, image size, live upload and download, and ports.**
 - **2026-12-31 (user): Other hosts get logs, shell, metrics and images**, with the container list and actions. No compose editing there for now.
 - **2026-12-31 (user): Folder layout is `/docker/[service]/compose.yml` plus data files.** Inactive stacks are listed too.
-- **2026-12-31 (user): No backup, restore or lease clean-up.**
+- **2026-12-31 (user): No backup or restore.** Lease clean-up was left out too, then asked for on 2027-01-01.
 - **2026-12-31 (user): Look comes from the portfolio** (background, favicon), logs in the style of Dozzle.
 - **2026-12-31 (user): dockbox is the reference.** Deploy follows it: choose, order, pull, force-recreate, skip failures, report at the end, show the real command.
 - **2026-12-31: Start is `up -d`; "Pull and recreate" is the dockbox deploy.** A plain start should take a second and not replace running containers.
-- **2026-12-31: Clean-up never touches volumes** and deletes only listed items, not `prune`. Volumes hold data, and `prune` could take something that was not on the list.
+- **2026-12-31: Clean-up deletes only listed items,** not `prune`, which could take something that was not on the list.
+- **2027-01-01 (user): Disk tracks everything Docker stores**, with leftovers of vanished containers as in dockbox, container logs and unused volumes. A helper container does what Docky cannot reach, so nobody has to change their compose file. Volumes hold data: never ticked, also not by "Everything".
+- **2027-01-01 (user): An inactive stack's bin deletes its folder after a second click.** No dialog and no name to type.
 - **2026-12-31: Docky refuses to stop, restart, deploy or delete itself.** It would die halfway through. It shows the command instead.
 
 ## Technology
@@ -42,7 +44,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31 (user): Figures are grey, only ports are bright, and the columns sit close together.** Exact figures stay.
 - **2026-12-31 (user): Clicking a port copies the address and port**, Tailscale address first, else the local one, without http.
 - **2026-12-31 (user): Login is one password, no username,** at least 4 characters and no other rules. A still snow mountain in dither dots, drawn by code and not an image file, fills the right side of the login page. Its light takes seconds to work out, so that is done beforehand by `tools/peak.mjs`.
-- **2026-12-31 (user): MIT licence, GitHub user `bunnxr`.**
+- **2027-01-01 (user): Own licence, all rights only for `bunnxr`.** Replaces MIT, which stays valid for copies of 0.1.0 to 0.1.3. GitHub cannot turn forking off for a public repository of a personal account.
 - **2026-12-31 (user): Use the empty space on a PC.** Name and menu became a fixed column on the left, with the page beside it. Phones keep the stacked layout, which the user likes most there.
 - **2026-12-31 (user): Left-aligned, fashion-shop look (H&M, Zara):** very large name, menu stacked below it, then the containers. Replaces the centred page with a top bar. The one-line header on a container's page is our choice, for room.
 - **2026-12-31 (user): The list shows all figures in full**, with the image size. Fewer, greyer and rounded figures were tried and taken back.
@@ -64,7 +66,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31 (user): No border around the shell and the editor.** They look like the logs.
 - **2026-12-31 (user): New opens on a blank compose file**, with "From docker run" second.
 - **2026-12-31 (user): Update indicator beside the machine picker**, text only without a dot, checked once a day at 03:00 IST. Its menu updates all apps with one click, or only the ticked ones. Never by itself. Asks the registry for the digest, so nothing is downloaded.
-- **2026-12-31 (user): No green dots.** Only yellow and red show, to the right of the name; inactive ones are greyer.
+- **2026-12-31 (user): No green dots.** Only yellow and red show, to the right of the name (2027-01-01: yellow only for a warning, not for partly running); inactive ones are greyer.
 - **2026-12-31 (user): Start shows what is happening**: fetching the image, unpacking, creating, starting. In the row and in an output box under it, not on another page, so you keep your place.
 - **2026-12-31 (user): Inactive apps in their own group, always collapsed**, each with the name of its machine. Stopped ones stay in the list. That is how the two are told apart.
 - **2026-12-31 (user): No address preview on hover.** Browsers show it for every real link and a page cannot turn it off, so links have no `href`.

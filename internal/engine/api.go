@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -85,6 +86,7 @@ type Info struct {
 	NCPU     int
 	MemTotal int64
 	Name     string
+	Root     string `json:"DockerRootDir"`
 }
 
 type Event struct {
@@ -134,6 +136,56 @@ func (c *Client) Tag(ctx context.Context, id, repo, tag string) error {
 func (c *Client) RemoveImage(ctx context.Context, ref string) error {
 	return c.do(ctx, "DELETE", "/images/"+strings.ReplaceAll(url.PathEscape(ref), "%2F", "/"), nil, nil, nil)
 }
+
+// RemoveVolume never forces either: a volume that a container has stays.
+func (c *Client) RemoveVolume(ctx context.Context, name string) error {
+	return c.do(ctx, "DELETE", "/volumes/"+url.PathEscape(name), nil, nil, nil)
+}
+
+// HelperLabel marks the short-lived containers Run makes, so that they are not listed.
+const HelperLabel = "docky.helper"
+
+// Run runs a command of an image without network, with the given folders of the server (source, destination),
+// returns what it printed and removes the container.
+func (c *Client) Run(ctx context.Context, image string, binds [][2]string, cmd ...string) (string, error) {
+	gone := func(id string) {
+		ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer stop()
+		c.do(ctx, "DELETE", "/containers/"+id, url.Values{"force": {"1"}, "v": {"1"}}, nil, nil)
+	}
+	mounts := []map[string]any{}
+	for _, b := range binds {
+		mounts = append(mounts, map[string]any{"Type": "bind", "Source": b[0], "Target": b[1]})
+	}
+	var made struct{ ID string }
+	if err := c.do(ctx, "POST", "/containers/create", nil, map[string]any{"Image": image, "Cmd": cmd, "Labels": map[string]string{HelperLabel: "1"},
+		"HostConfig": map[string]any{"NetworkMode": "none", "Mounts": mounts, "Tmpfs": map[string]string{"/data": ""}, "LogConfig": map[string]string{"Type": "json-file"}}}, &made); err != nil {
+		return "", err
+	}
+	defer gone(made.ID)
+	if err := c.Start(ctx, made.ID); err != nil {
+		return "", err
+	}
+	var end struct{ StatusCode int }
+	if err := c.do(ctx, "POST", "/containers/"+made.ID+"/wait", nil, nil, &end); err != nil {
+		return "", err
+	}
+	r, err := c.Logs(ctx, made.ID, url.Values{})
+	if err != nil {
+		return "", err
+	}
+	defer r.Close()
+	var out []string
+	if err := ReadLogs(r, false, func(l Line) error { out = append(out, l[2]); return nil }); err != nil && err != io.EOF {
+		return "", err
+	}
+	s := strings.Join(out, "\n")
+	if end.StatusCode != 0 {
+		return "", errors.New(s)
+	}
+	return s, nil
+}
+
 func (c *Client) PruneBuildCache(ctx context.Context) error {
 	return c.do(ctx, "POST", "/build/prune", url.Values{"all": {"1"}}, nil, nil)
 }
@@ -200,6 +252,7 @@ type Disk struct {
 	Containers []Listed
 	Volumes    []struct {
 		Name      string
+		Labels    map[string]string
 		UsageData *struct{ Size, RefCount int64 }
 	}
 	BuildCache []struct {

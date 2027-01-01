@@ -212,6 +212,9 @@ func (c *Core) list(ctx context.Context, h *host) error {
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 8)
 	for _, x := range l {
+		if x.Labels[engine.HelperLabel] != "" {
+			continue
+		}
 		wg.Add(1)
 		slots <- struct{}{}
 		go func() {
@@ -279,6 +282,9 @@ func (c *Core) inspect(ctx context.Context, h *host, id string) {
 			delete(h.containers, id)
 			c.changed()
 		}
+		return
+	}
+	if r.Config.Labels[engine.HelperLabel] != "" {
 		return
 	}
 	h.containers[id] = convert(r)

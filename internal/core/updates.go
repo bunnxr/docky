@@ -54,6 +54,8 @@ func (h *host) hasUpdate(v *Container, known map[string]store.Checked) (bool, bo
 
 // CheckUpdates asks each registry for the newest digest of every image in use. Nothing is downloaded.
 func (c *Core) CheckUpdates(ctx context.Context) {
+	c.checking.Lock() // one at a time; a second click waits for its turn and asks again
+	defer c.checking.Unlock()
 	names := map[string]bool{}
 	c.mu.Lock()
 	for _, h := range c.hosts {
