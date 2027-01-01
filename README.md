@@ -4,6 +4,8 @@ A small, fast web app to manage Docker containers and compose files.
 
 ![The list of containers](docs/home.webp)
 
+![Logs](docs/logs.webp)
+
 - Start, stop, restart, delete and update containers, with every step shown
 - Live CPU, RAM, network and ports
 - Live logs, sorted into errors, warnings and info
@@ -26,7 +28,8 @@ services:
     image: ghcr.io/bunnxr/docky:latest
     container_name: docky
     restart: unless-stopped
-    network_mode: host
+    ports:
+      - "5006:80"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./data:/data
@@ -37,7 +40,7 @@ services:
 docker compose up -d
 ```
 
-Open `http://docky.local`, or `http://your-server:5005`, and choose a password. Do it straight away: the first person to open the page sets it.
+Open `http://your-server:5006` and choose a password. Do it straight away: the first person to open the page sets it.
 
 Docky lists every folder in there that has a compose file:
 
@@ -52,26 +55,9 @@ Docky lists every folder in there that has a compose file:
 
 Docky keeps its own data, such as the password, in `./data` next to its `compose.yml`.
 
-## Pictures
-
-| Logs | Files |
-|---|---|
-| ![Logs](docs/logs.webp) | ![The editor](docs/editor.webp) |
-| **Shell** | **From docker run** |
-| ![Shell](docs/shell.webp) | ![docker run to compose](docs/new.webp) |
-
-On a phone, hold a container for its menu. On a computer, hold the right mouse button.
-
-<img src="docs/phone.webp" width="280" alt="The menu on a phone">
-
 ## Settings
 
-These go under `environment`. None is needed.
-
-| Setting | What it does |
-|---|---|
-| `DOCKY_ADDR` | Ports. Default `:80,:5005`; one that is in use is skipped |
-| `DOCKY_NAME` | Name on your network. Default `docky`, for `docky.local`. Empty turns it off |
+To use another port, change `5006` in the compose file.
 
 The password, or no login at all, is set on the Settings page. Forgot it? This removes the login and keeps everything else:
 
@@ -85,9 +71,8 @@ To update Docky: `docker compose pull && docker compose up -d`.
 
 ## Good to know
 
-- **Anyone who gets into Docky controls the server**, because it uses the Docker socket. Do not open its port to the internet. From outside, use a VPN, or a reverse proxy with HTTPS that passes on the `Host` header and WebSockets.
-- `docky.local` works on your home network only, not over a VPN. Use the server's address there.
-- If one of your containers needs port 80, Docky leaves it alone and stays on port 5005.
+- Do not open Docky's port to the internet. From outside, use a VPN, or a reverse proxy with HTTPS that passes on the `Host` header and WebSockets.
+- Hold a container in the list for its menu. On a computer, hold the right mouse button.
 - An update can be undone until you delete the old image. This does not put your data back.
 - Other hosts (`tcp://address:2375`, or 2376 with TLS) have everything except compose files. A Docker port without TLS has no password at all, so only use it on a network you trust.
 - Services with `build:` have to be built on the server first.

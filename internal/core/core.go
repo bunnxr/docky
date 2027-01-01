@@ -40,8 +40,6 @@ type Core struct {
 	touched map[string]int  // goes up each time something is done to a stack
 	heavy   bool            // a deploy or update is running
 	notices map[string]Notice
-	address string
-	port80  string
 	selfID  string
 	inside  string // the docker folder as it is mounted; Dir is its path on the server
 	badDir  bool   // the docker folder is not mounted, or its path on the server cannot be used here
@@ -52,9 +50,6 @@ type Core struct {
 	flush   *time.Timer
 	subs    map[*Sub]bool
 	wake    chan struct{} // for the metrics loop
-
-	// Claims80 is called when a container wants port 80 of the server, or none does any more.
-	Claims80 func(claimed bool)
 }
 
 type Error struct {
@@ -72,10 +67,10 @@ func New(ctx context.Context, st *store.Store, dir, version string) (*Core, erro
 	b := make([]byte, 6)
 	rand.Read(b)
 	inside := dir
-	dir = serverPath(ctx, dir)
+	dir, bridged = serverPath(ctx, dir)
 	c := &Core{inside: inside, Store: st, Dir: dir, version: version, boot: hex.EncodeToString(b), ctx: ctx,
 		hosts: map[string]*host{}, stacks: map[string]*stack{}, running: map[string]*run{}, locks: map[string]bool{}, touched: map[string]int{},
-		notices: map[string]Notice{}, last: map[string][]byte{}, subs: map[*Sub]bool{}, wake: make(chan struct{}, 1), Claims80: func(bool) {}}
+		notices: map[string]Notice{}, last: map[string][]byte{}, subs: map[*Sub]bool{}, wake: make(chan struct{}, 1)}
 	f, err := files.New(dir, st.Dir())
 	if err != nil {
 		c.notices["dir"] = Notice{"dir", "error", "The docker folder is not there. Mount it as " + dir + " in Docky's compose file, then start Docky again."}
@@ -112,14 +107,6 @@ func (c *Core) Notice(id, severity, msg string) {
 	} else {
 		c.notices[id] = Notice{id, severity, msg}
 	}
-	c.changed()
-}
-
-// SetAddress tells the pages where Docky can be opened.
-func (c *Core) SetAddress(a string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.address = a
 	c.changed()
 }
 
@@ -212,7 +199,7 @@ func (c *Core) build() State {
 		ns = []Notice{}
 	}
 	s.App = App{Version: c.version, Compose: c.composeVersion, Dir: c.Dir, AuthEnabled: data.Settings.AuthEnabled, HomeView: cmpOr(data.Settings.HomeView, "stacks"),
-		Notices: ns, CheckedAt: data.CheckedAt, CheckFailed: data.Failed, Address: c.address, Port80: c.port80}
+		Notices: ns, CheckedAt: data.CheckedAt, CheckFailed: data.Failed}
 	return s
 }
 
@@ -283,7 +270,6 @@ func (c *Core) send() {
 
 func (c *Core) sendNow() {
 	s := c.build()
-	c.claims(s)
 	now := map[string][]byte{}
 	set := map[string]map[string]json.RawMessage{}
 	gone := map[string][]string{}
@@ -424,27 +410,6 @@ func (c *Core) Watch(s *Sub, on bool) {
 	}
 }
 
-// ---- port 80 ----
-
-// claims looks for a container that publishes port 80, also a stopped one. Needs the lock.
-func (c *Core) claims(s State) {
-	who := ""
-	for _, v := range s.Containers {
-		if v.Host != "local" || v.Protected {
-			continue
-		}
-		for _, p := range v.Ports {
-			if p.Host == 80 && p.Proto == "tcp" {
-				who = v.Name
-			}
-		}
-	}
-	if who != c.port80 || who == "" {
-		c.port80 = who
-		go c.Claims80(who != "")
-	}
-}
-
 // ---- where this machine is ----
 
 var (
@@ -453,8 +418,13 @@ var (
 	ipIs string
 )
 
+var bridged bool // Docky is on a Docker network, not the server's own
+
 // localIP is the address other devices reach this machine at: Tailscale's if there is one.
 func localIP() string {
+	if bridged {
+		return "" // not known from in here; the browser uses the address it opened Docky with
+	}
 	ipMu.Lock()
 	defer ipMu.Unlock()
 	if time.Since(ipAt) > 30*time.Second {

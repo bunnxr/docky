@@ -257,10 +257,6 @@ func (c *Core) event(ctx context.Context, h *host, e engine.Event) {
 	if strings.HasPrefix(e.Action, "exec_") || e.Action == "top" || e.Action == "attach" || e.Action == "resize" {
 		return
 	}
-	if e.Action == "create" && h.conf.ID == "local" {
-		// let go of port 80 before it is known if the new container wants it: it may start in a moment
-		c.Claims80(true)
-	}
 	if e.Action == "destroy" {
 		c.mu.Lock()
 		delete(h.containers, e.Actor.ID)
@@ -607,9 +603,6 @@ func (c *Core) Act(ctx context.Context, hostID, id, verb string, force bool) err
 	}
 	switch verb {
 	case "start":
-		if v.Host80() {
-			c.Claims80(true)
-		}
 		err = cl.Start(ctx, id)
 	case "stop":
 		err = cl.Stop(ctx, id)
@@ -628,14 +621,4 @@ func (c *Core) Act(ctx context.Context, hostID, id, verb string, force bool) err
 		return fail("docker_error", "%s", err.Error())
 	}
 	return nil
-}
-
-// Host80 tells if the container publishes port 80 of the server.
-func (v Container) Host80() bool {
-	for _, p := range v.Ports {
-		if p.Host == 80 {
-			return true
-		}
-	}
-	return false
 }

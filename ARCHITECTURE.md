@@ -24,7 +24,7 @@ browser --HTTP/WebSocket--> docky (one Go program, frontend embedded)
 | Docker client | our own, `internal/engine`: plain HTTP to the Engine API, 1.40 to 1.51 negotiated. Only the calls Docky needs |
 | `github.com/coder/websocket` | v1.8.17 |
 | `go.yaml.in/yaml/v4` | v4.0.0 (`gopkg.in/yaml.v3` has had no release since 2022) |
-| `golang.org/x/crypto`, `x/net`, `x/sys` | argon2, DNS messages for docky.local, file system calls |
+| `golang.org/x/crypto`, `x/sys` | argon2, file system calls |
 | `github.com/fsnotify/fsnotify` | v1.10.1 |
 | Compose binary | v5.8.1, pinned |
 | esbuild (build time only) | 0.28. Plain JavaScript, no framework |
@@ -36,7 +36,7 @@ Routing uses the standard library `net/http` mux. No web framework, no database.
 ## 2. Repo layout
 
 ```
-cmd/docky/main.go        start-up, listeners, giving up port 80, shutdown, `docky reset-login`
+cmd/docky/main.go        start-up, listeners, shutdown, `docky reset-login`
 internal/store/          /data/docky.json: load, atomic save
 internal/auth/           password hash, sessions, rate limit
 internal/engine/         small Docker Engine API client, log stream reader
@@ -45,7 +45,6 @@ internal/core/           everything that is alive: state and patches, hosts, sta
 internal/files/          file manager inside the docker folder, compose file history
 internal/convert/        docker run -> compose
 internal/explain/        failed starts and crashes in plain words
-internal/mdns/           answers for docky.local on the home network
 internal/web/            routes, login check, WebSockets, first page
 web/                     frontend: build.mjs (esbuild), index.html, src/, public/
 web/embed.go             go:embed of web/dist, so the web build comes before the Go build
@@ -62,22 +61,10 @@ Dependencies go one way: `web` -> `core` -> `engine`, `compose`, `files`, `expla
 | Variable | Default | Meaning |
 |---|---|---|
 | `DOCKY_DIR` | `/docker` | The docker folder inside the container. Any folder of the server can be mounted there |
-| `DOCKY_ADDR` | `:80,:5005` | Listen addresses, separated by commas. Port 80 is what makes `http://docky.local` work without a number |
-| `DOCKY_NAME` | `docky` | Name on the home network, as `<name>.local`. Empty turns it off |
+| `DOCKY_ADDR` | `:80` | Listen addresses inside the container, separated by commas. The compose file passes port 5006 of the server on to it |
 | `DOCKY_DATA` | `/data` | App data |
 
 Everything else is set in the app.
-
-### docky.local
-
-- Docky answers mDNS questions for `docky.local` itself (`internal/mdns`), so nothing has to be installed on the host or set in a router. It needs `network_mode: host`: multicast from the home network does not reach a container on a Docker bridge.
-- Joins 224.0.0.251:5353 with address reuse, so it works beside Avahi. Skips loopback, Docker, bridge, veth and VPN interfaces. Answers with the IPv4 address of the interface the question came in on, plus an NSEC record saying there is no IPv6, or some devices wait for it.
-- Before using the name it asks whether another machine has it. If so it takes `docky-2.local` and so on, and shows the name in Settings. It follows address changes and says goodbye on stop.
-- If port 5353 cannot be used, Docky logs one line and runs without the name.
-- The address is `http://docky.local`, without a number, so Docky listens on port 80 as well as 5005. An address in use is skipped with one log line, as long as one works. Settings then shows the address that does work and says that port 80 is taken.
-- **Docky gives way on port 80.** Only a port published on the server counts (`80:...`, or host network programs already listening), not port 80 inside a container. Before listening on 80, Docky looks through all local containers, stopped ones included; if one publishes host port 80, Docky leaves it alone, so a restart of the server cannot make Docky win the race. If such a container is created later (`create` event), or Docky itself is about to start one, Docky closes its port 80 first. It takes the port again when no container claims it.
-- Then `http://docky.local` needs the program that has port 80 to pass it on to 5005. Settings names that container and shows the lines for Caddy, Nginx and Traefik. Until then the address is `http://docky.local:5005`.
-- A proxy outside Docker cannot be seen while it is stopped: set `DOCKY_ADDR=:5005`.
 
 ## 3. State model
 
@@ -104,7 +91,7 @@ Container { host, id, name, image, imageId, imageSize?,
 Problem   { severity: "error"|"warning", message, path?, line?, missing? }
 Reason    { kind, title, fix, lines }                 // section 10, Explaining failures
 App       { version, compose, dir, authEnabled, homeView: "stacks"|"containers", notices: Notice[],
-            checkedAt: string|null, checkFailed: number, address?, port80? }   // port80: the container that has port 80
+            checkedAt: string|null, checkFailed: number }
 Notice    { id, severity: "warning"|"error", message }
 ```
 
@@ -189,7 +176,7 @@ Access to Docky equals root on the host, so this part has no shortcuts.
 - **Session.** 32 random bytes in the cookie `docky_session`: `HttpOnly`, `SameSite=Lax`, `Path=/`, 30 days, renewed at most once a day. `Secure` is added when the request came over TLS or with `X-Forwarded-Proto: https`. Only the SHA-256 of the token is stored. Changing the password ends all other sessions.
 - **Rate limit.** Per connecting address: after 5 failures, wait 30 s, doubling up to 15 min; success clears it. `X-Forwarded-For` is ignored, so behind a proxy all visitors share one count.
 - **Off and on.** Settings can turn login off after asking for the password. The account is kept, so turning it on again needs only the same password. The UI says plainly that anyone who can reach the port then controls the host.
-- **Host check while login is off.** Without a cookie, a hostile website could reach Docky by pointing its own name at the server (DNS rebinding). So while login is off, the `Host` header must be an IP address, `localhost`, Docky's own `.local` name, or a name in `allowedHosts`; otherwise 403 `bad_host`. The name in use when login is turned off is added automatically.
+- **Host check while login is off.** Without a cookie, a hostile website could reach Docky by pointing its own name at the server (DNS rebinding). So while login is off, the `Host` header must be an IP address, `localhost`, or a name in `allowedHosts`; otherwise 403 `bad_host`. The name in use when login is turned off is added automatically.
 - **Cross-site requests.** `http.CrossOriginProtection` from the standard library on all routes. It lets GET through, so no GET may change anything.
 - **WebSockets.** Upgrades are GETs, so they are checked separately: session first, then `Origin` host must equal `Host` (the default of `coder/websocket`; never set `InsecureSkipVerify`). A missing `Origin` is allowed only with a valid session. Open sockets are closed with code 4401 when their session ends.
 - **Forgotten password.** `docker exec docky docky reset-login` then `docker restart docky`: the command leaves a `/data/reset-login` marker, and the next start removes the account and sessions, turns login on and keeps the hosts. A marker, so the running program cannot overwrite the change.
@@ -554,7 +541,7 @@ The Hosts page ends with a line "Agents, coming soon": a small helper on another
 - Lazy chunks: editor (CodeMirror), terminal (xterm). Load them on hover or focus of the tab, so opening feels instant.
 - **Logs are live or paused, without a button.** They open at the end, live. Any move up (wheel, swipe, keys, scroll bar) or selecting text pauses at once, before the first pixel, and then nothing moves. Reaching the end again goes on live. A small round arrow in the corner jumps there; it shows only while paused and scrolling towards the end, and fades 1.4 s after. No counter. A finger resting on the lines holds them still. One eased motion (`scrollTop` in `requestAnimationFrame`, only while there is something to catch up) serves new lines and the way back; from far away only the last screen glides by. Lines removed or added at the top move the view by the same amount (`overflow-anchor` is off, Safari does not have it). A search while paused keeps the line at the top in place.
 - **The browser's right-click menu is off** on the whole site, for the mouse only: on Android the same event also starts selecting and pasting.
-- **A click on a port copies `address:port`**, in the list and on the container's page, without `http://`, and says so. The address is `Host.ip`: for this machine its Tailscale address if it has one (an interface address in 100.64.0.0/10, such as on `tailscale0`), else the address of the interface with the default route; for a TCP host the one it was added with. A port published on one certain address copies that address. The browser's clipboard needs https, so on plain http `execCommand('copy')` is used.
+- **A click on a port copies `address:port`**, in the list and on the container's page, without `http://`, and says so. The address is `Host.ip` if it is known, else the one Docky was opened with. Behind `ports:` Docky cannot know the server's own address, so that is the usual case; on the host network `Host.ip` is, for this machine its Tailscale address if it has one (an interface address in 100.64.0.0/10, such as on `tailscale0`), else the address of the interface with the default route; for a TCP host the one it was added with. A port published on one certain address copies that address. The browser's clipboard needs https, so on plain http `execCommand('copy')` is used.
 - Figures (CPU, RAM, image, down, up) are grey, very low ones darker; ports are bright. Columns have fixed widths next to each other and do not spread over a wide window; the status column fits the longest text, "Exited (137), restarting" (156 px).
 - Logs draw only the visible lines. Levels follow the rules in section 7; a line without one has no colour. Colour is never the only sign.
 - New: "Blank compose" is the first option and the one that opens, "From docker run" is second.
@@ -626,7 +613,6 @@ A phase is finished when the tester has run its checks. "Refused" below always m
 **Phase 1: skeleton, login, list.** `store`, `auth`, `engine` (list, events), `stacks`, `state`, live socket, first page, home screen, Dockerfile.
 - Setup works once; before it every API call gives 403; a second setup is refused.
 - Sixth wrong password gives 429. Cookie flags are right. A POST and a WebSocket with a foreign `Origin` are refused.
-- `http://docky.local` opens from a computer and a phone on the same network, also with Avahi running on the host and with login off. A second Docky gets `docky-2.local`. With 5353 blocked, or port 80 taken, Docky still starts and says so. With a stopped container that publishes port 80, Docky does not take it; creating and starting one while Docky holds port 80 works the first time.
 - Login off and on works; with it off a foreign `Host` is refused. `reset-login` works.
 - Samples appear with the right status: running, partial, stopped, inactive, broken file, each of the four names, two files in one folder, `name:` set, folder with capitals.
 - Starting, stopping and removing with the docker CLI shows up without a reload. Restarting the Docker service recovers.

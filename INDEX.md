@@ -22,7 +22,7 @@ Find files here first. Update it whenever a file is added, removed, renamed or c
 
 | Path | What it is |
 |---|---|
-| `cmd/docky/main.go` | Start, listeners, port 80, `reset-login`, `version`. |
+| `cmd/docky/main.go` | Start, listeners, `reset-login`, `version`. |
 | `internal/core/types.go` | Everything the browser gets: State, Host, Stack, Container, Job. |
 | `internal/core/core.go` | State, patches, subscribers, container actions, finding itself. |
 | `internal/core/samepath.go` | Makes the docker folder's path on the server work inside Docky. |
@@ -35,7 +35,7 @@ Find files here first. Update it whenever a file is added, removed, renamed or c
 | `internal/explain/explain.go` | Docker's errors in plain words. |
 | `internal/convert/convert.go` | `docker run` to compose. |
 | `internal/files/files.go` | Files inside the docker folder, history. |
-| `internal/auth/`, `internal/store/`, `internal/mdns/` | Login, `/data/docky.json`, `docky.local`. |
+| `internal/auth/`, `internal/store/` | Login, `/data/docky.json`. |
 | `internal/web/` | `web.go` first page and protection, `api.go` routes, `sockets.go` live, logs, shell. |
 
 ## Frontend, `web/`

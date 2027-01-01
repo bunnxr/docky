@@ -33,7 +33,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31: Stats only while someone watches, disk usage only on request.** Docker is slow at disk usage, and idle must cost nothing.
 - **2026-12-31: One JSON file for app data.** A login, a few hosts and settings do not need a database.
 - **2027-01-01 (user): Docky's data is `./data:/data`, and any folder of the server is mounted as `/docker`.** Before, the path had to be the same on both sides. Docky now makes the server's path work inside by itself, so relative paths in compose files stay right.
-- **2026-12-31: Port 5005.**
+- **2027-01-01 (user): Port 5006, as `ports: 5006:80`, not the host network, and no `docky.local`.** The name was built and worked, but needs the host network and a free port 80, so the user dropped it.
 
 - **2026-12-31 (user): Logs pause by themselves when you scroll up and go on at the end.** The Pause button is gone. No "new lines" button either, only a small arrow while scrolling towards the end.
 - **2026-12-31 (user): Stop, Restart and Delete on a container's page are round soft icons** without outlines, like the bubble.
@@ -49,7 +49,6 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31 (user): Undo for compose files and for updates.** Compose files: the last 10 versions. Updates: as long as the user has not deleted the old untagged image; Docky keeps no extra copy. Neither is a backup of data.
 - **2026-12-31 (user): Hosts show their total cores and RAM.**
 - **2026-12-31 (user): Agents for other hosts are announced as coming soon** on the Hosts page. Not in the first version.
-- **2026-12-31 (user): The address is `http://docky.local`, without a port number.** Docky answers for the name itself, which needs the host network, and listens on port 80 next to 5005. Docky never takes port 80 from a container that publishes it, running or stopped, and lets go when one is created; then it runs on 5005 only. Its own network address (macvlan) was not chosen: it needs settings that differ per network, so the compose file could not be copied as it is, and the server itself could not reach it. A reverse proxy on the same server can pass `docky.local` on to 5005. `.local` names do not work over a VPN such as Tailscale; use the address there.
 
 ## Compose and files
 

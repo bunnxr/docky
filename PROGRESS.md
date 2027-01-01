@@ -2,7 +2,7 @@
 
 ## Current state
 
-- **Docky is built and works**, as its own container and on real apps. Version 0.1.1.
+- **Docky is built and works**, as its own container and on real apps. Version 0.1.2.
 - All phases of ARCHITECTURE.md section 19 are coded. Backend in Go, frontend in plain JavaScript.
 - A tag `v*` builds the image for amd64 and arm64 and makes the release.
 
@@ -28,7 +28,7 @@ Measured on the image with 9 containers running (targets are for 50, ARCHITECTUR
 ## Not verified yet
 
 - A real second host over TCP and TLS. Only refusing the same Docker twice was tried.
-- `docky.local` from another device, and a real phone. Phone checks were done in Chrome at phone size.
+- A real phone. Phone checks were done in Chrome at phone size.
 - The arm64 image on an arm64 machine.
 - Docker versions other than 29.10.2, and a server with 50 containers.
 - Docker's texts for a full disk, too many downloads and an unreachable registry (section 10).
@@ -40,6 +40,9 @@ Measured on the image with 9 containers running (targets are for 50, ARCHITECTUR
 - Tested in a browser on real containers: login, list, logs, shell, editor, history, files, new, updates and undo, disk, hosts, settings, and the same on phone size. Unit tests for files, login, compose checks, explanations, the converter and the log reader.
 - As a container: gives port 80 up and takes it back, refuses to stop or delete itself, refuses other sites and visitors without a login, and refuses to start stacks when the docker folder has another path inside than outside.
 - Found and fixed on the way: stop right after a start was refused; live figures could break the switch to another tab.
+
+### 2027-01-01: port 5006, 0.1.2
+- `ports: 5006:80` instead of the host network. `docky.local` and giving up port 80 removed. README shortened, two pictures.
 
 ### 2027-01-01: simpler compose file, 0.1.1
 - `./data:/data`, and any folder as `/docker`. Docky finds the real path on the server by itself.

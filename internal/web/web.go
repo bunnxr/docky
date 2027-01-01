@@ -32,15 +32,14 @@ type Server struct {
 	page  []byte
 	cut   int // where the state goes into the page
 
-	mu    sync.Mutex
-	open  map[string]map[*link]bool // live connections of each session
-	local func() string             // Docky's own .local name
+	mu   sync.Mutex
+	open map[string]map[*link]bool // live connections of each session
 }
 
 const mark = "<!--state-->"
 
-func New(c *core.Core, st *store.Store, dist fs.FS, local func() string) (http.Handler, error) {
-	s := &Server{core: c, store: st, dist: dist, open: map[string]map[*link]bool{}, local: local}
+func New(c *core.Core, st *store.Store, dist fs.FS) (http.Handler, error) {
+	s := &Server{core: c, store: st, dist: dist, open: map[string]map[*link]bool{}}
 	s.auth = auth.New(st, s.end)
 	p, err := fs.ReadFile(dist, "index.html")
 	if err != nil {
@@ -99,7 +98,7 @@ func (s *Server) hostOK(r *http.Request) bool {
 		return true
 	}
 	h := strings.ToLower(hostName(r.Host))
-	if net.ParseIP(h) != nil || h == "localhost" || h == s.local() && h != "" {
+	if net.ParseIP(h) != nil || h == "localhost" {
 		return true
 	}
 	for _, a := range allowed {

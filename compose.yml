@@ -5,7 +5,8 @@ services:
     image: docky:dev
     container_name: docky
     restart: unless-stopped
-    network_mode: host
+    ports:
+      - "5006:80"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./data:/data

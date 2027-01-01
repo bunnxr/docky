@@ -42,7 +42,7 @@ CLAUDE.md and AGENTS.md hold the same text, for different coding agents. Keep th
 cd web && npm ci && node node_modules/esbuild/install.js   # once
 node web/build.mjs                  # always before go build: the files are embedded
 go build -o docky ./cmd/docky
-DOCKY_DIR=/path/to/stacks DOCKY_DATA=/path/to/data DOCKY_ADDR=:5007 DOCKY_NAME= ./docky
+DOCKY_DIR=/path/to/stacks DOCKY_DATA=/path/to/data DOCKY_ADDR=:5007 ./docky
 go vet ./... && go test ./...       # some need docker compose, and are skipped without it
 node --test web/src/*.test.js
 docker build -t docky:dev .

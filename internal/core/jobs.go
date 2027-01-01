@@ -352,13 +352,6 @@ func (c *Core) item(r *run, it *Item) bool {
 			return false
 		}
 	}
-	if action != "stop" && action != "down" {
-		for _, v := range st.Services {
-			if slices.Contains(v.Ports, "80") {
-				c.Claims80(true)
-			}
-		}
-	}
 	dir := filepath.Join(c.Dir, st.ID)
 	var runs [][]string
 	switch action {

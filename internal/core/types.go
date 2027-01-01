@@ -119,8 +119,6 @@ type App struct {
 	Notices     []Notice   `json:"notices"`
 	CheckedAt   *time.Time `json:"checkedAt"`
 	CheckFailed int        `json:"checkFailed"`
-	Address     string     `json:"address,omitempty"`
-	Port80      string     `json:"port80,omitempty"` // who has port 80
 }
 
 type Item struct {

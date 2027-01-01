@@ -9,20 +9,17 @@ export function settings() {
     <div class="set"><div><h2 id="lv">Home list</h2><p data-vt></p></div><div class="seg" role="group" aria-labelledby="lv"><button data-view="stacks">Stacks</button><button data-view="containers">Containers</button></div></div>
     <div class="set"><div><h2 id="ll">Login</h2><p data-lt></p></div><button class="switch" role="switch" aria-labelledby="ll" data-login><i></i></button></div>
     <div class="set" data-pw><div><h2>Password</h2><p>One password for everyone who uses Docky.</p></div><span class="rowbtns"><button class="btn sm" data-chg>Change password</button><button class="btn sm" data-out>Log out</button></span></div>
-    <div class="set" data-adr hidden><div><h2>Address</h2><p data-adt></p></div><code class="ro"></code></div>
     <div class="set"><div><h2>Docker folder</h2><p>Set under <code>volumes</code> in Docky's own compose file, so it cannot be changed here.</p></div><code class="ro">${esc(a.dir)}</code></div>
     <div class="set"><div><h2>Version</h2><p>Docky ${esc(a.version)}${host?.version ? `, Docker ${esc(host.version)}` : ''}${a.compose ? `, Compose ${esc(a.compose)}` : ''}</p></div></div>
     <p class="by">Made by <a tabindex="0" role="link" data-to="https://bunnxr.com">@bunnxr</a></p></div>`;
   const sw = $('[data-login]');
   page.refresh = () => {
-    const { homeView: v, authEnabled: on, address: ad, port80 } = app();
+    const { homeView: v, authEnabled: on } = app();
     $$('[data-view]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === v));
     $('[data-vt]').textContent = v === 'stacks' ? 'Containers are grouped under their stack.' : 'Every container has its own row, without stacks.';
     sw.setAttribute('aria-checked', on);
     $('[data-lt]').textContent = on ? 'Docky asks for the password.' : 'Off. Anyone who can open this page controls Docker.'; $('[data-lt]').className = on ? '' : 'warn';
     $('[data-pw]').hidden = !on;
-    $('[data-adr]').hidden = !ad; $('[data-adr] code').textContent = (ad ?? '').replace('http://', '');
-    $('[data-adt]').textContent = port80 ? `On your own network. ${port80} uses port 80, so the number is needed.` : 'On your own network, from any device.';
   };
   page.refresh();
   $$('[data-view]').forEach((b) => (b.onclick = () => api('PUT', 'settings', { homeView: b.dataset.view }).catch((e) => toast(e.message, { bad: true }))));
