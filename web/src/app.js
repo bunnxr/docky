@@ -38,6 +38,8 @@ document.addEventListener('click', (e) => {
   if (!a?.dataset.to) return;
   e.ctrlKey || e.metaKey || e.shiftKey || a.dataset.to.startsWith('https:') ? openTab(a) : (location.hash = a.dataset.to);
 });
+// The browser's right-click menu is off everywhere. Touch keeps its own, which is how a phone copies and pastes
+document.addEventListener('contextmenu', (e) => { if (e.pointerType !== 'touch') e.preventDefault(); });
 document.addEventListener('mousedown', (e) => { if (e.button === 1 && isLink(e)) e.preventDefault(); });
 document.addEventListener('auxclick', (e) => { const a = isLink(e); if (a && e.button === 1) openTab(a); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('a[data-to]')) { e.preventDefault(); e.target.click(); } });

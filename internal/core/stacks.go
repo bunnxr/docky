@@ -24,13 +24,15 @@ type stack struct {
 // watchStacks keeps the list of stack folders in step with the disk.
 func (c *Core) watchStacks() {
 	w, err := fsnotify.NewWatcher()
+	if err == nil {
+		w.Add(c.Dir) // before looking, so that nothing is missed in between
+	}
 	c.scan(w)
 	if err != nil {
 		c.Notice("watch", "warning", "Docky cannot watch the docker folder, so changes made outside Docky show after a restart.")
 		return
 	}
 	defer w.Close()
-	w.Add(c.Dir)
 	var timer *time.Timer
 	due := make(chan struct{}, 1)
 	touched := map[string]bool{}

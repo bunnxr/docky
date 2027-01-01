@@ -17,6 +17,7 @@ Why things are the way they are. Newest first within each group. **(user)** mean
 - **2026-12-31: Start is `up -d`; "Pull and recreate" is the dockbox deploy.** A plain start should take a second and not replace running containers.
 - **2026-12-31: Clean-up deletes only listed items,** not `prune`, which could take something that was not on the list.
 - **2027-01-01 (user): Disk tracks everything Docker stores**, with leftovers of vanished containers as in dockbox, container logs and unused volumes. A helper container does what Docky cannot reach, so nobody has to change their compose file. Volumes hold data: never ticked, also not by "Everything".
+- **2027-01-01 (user): A double click marks nothing in the interface,** only in text worth copying.
 - **2027-01-01 (user): Apply touches only what runs.** Services that were stopped on purpose must not come up because the compose file was edited.
 - **2027-01-01 (user): An inactive stack's bin deletes its folder after a second click.** No dialog and no name to type.
 - **2026-12-31: Docky refuses to stop, restart, deploy or delete itself.** It would die halfway through. It shows the command instead.
