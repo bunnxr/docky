@@ -4,8 +4,6 @@ A small, fast web app to manage Docker containers and compose files.
 
 ![The list of containers](docs/home.webp)
 
-![Logs](docs/logs.webp)
-
 - Start, stop, restart, delete and update containers, with every step shown
 - Live CPU, RAM, network and ports
 - Live logs, sorted into errors, warnings and info
